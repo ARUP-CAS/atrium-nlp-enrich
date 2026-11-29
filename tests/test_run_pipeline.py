@@ -294,3 +294,21 @@ def test_the_command_line_exits_with_the_runner_s_code(tmp_path):
     )
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "[FAIL] Stage(s) processed nothing" in proc.stderr
+
+
+def test_force_runs_on_after_a_failed_stage_and_still_exits_with_its_code(
+    tmp_path, monkeypatch, capsys
+):
+    """atrium-project#84 (D13): --force keeps running the stages after one fails, but the run is not
+    a success: it exits with the first failed stage's code, as its merged paradata say `failed`."""
+    from service.enrichment import _derive_config
+
+    cfg = _derive_config(tmp_path)
+    codes = iter([6, 0, 0, 0, 0])
+    ran = []
+    monkeypatch.setattr(rp, "_run_subprocess", lambda cmd, env, cwd: ran.append(cmd) or next(codes))
+    monkeypatch.setattr(rp, "_stage_python_problem", lambda env, stages, values: None)
+
+    assert rp.main(["--config", str(cfg), "--stages", "manifest", "udp", "--force"]) == 6
+    assert len(ran) == 2, "the stage after the failed one still ran"
+    assert "failed under --force" in capsys.readouterr().err

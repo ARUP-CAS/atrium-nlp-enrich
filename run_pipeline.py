@@ -802,6 +802,19 @@ def main(argv=None):
 
     _finalize_merge(results, paradata_dir, args, before, skipped_names)
 
+    # --force runs the stages after a failed one, but a failed stage is never reported as a success
+    # (D13, atrium-project#84): the merged paradata already say `failed`, and the exit code says the
+    # same -- the first failed stage's.
+    failed_stages = [r for r in results if r.returncode != 0]
+    if failed_stages:
+        first = failed_stages[0]
+        print(
+            f"\n[FAIL] Stage(s) failed under --force: {', '.join(r.name for r in failed_stages)}; "
+            f"exiting with {first.name}'s code {first.returncode}.",
+            file=sys.stderr,
+        )
+        return first.returncode
+
     # (atrium-project#10, J4) The promise the run made and did not keep, restated on stdout
     # where an automated caller sees it. Since atrium-project#84 (D13) it fails the run: a
     # record that was asked for and not written must not let the job write anything to AMČR.

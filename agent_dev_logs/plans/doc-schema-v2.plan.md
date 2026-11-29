@@ -1,5 +1,6 @@
 # Strategy — [atrium-project#84](https://github.com/ufal/atrium-project/issues/84) (doc-schema-v2): nlp-enrich's part
 
+> _**Refreshed 2026-11-29**: Status — 11-29 (the command line aligned with the service once more, #51; the skill branch, #52; in review)._
 > _**Refreshed 2026-11-28**: Status — 11-28 (merged and released as `v2.0.0-beta`; the hub's lanes, the chain sample at the tags and `doc-schema-v2` next)._
 > _**Refreshed 2026-11-27 (evening)**: Status — 11-27 (evening) (ARÚP's answers on atrium-project#84, comment 7; the PR adjusted)._
 > _**Refreshed 2026-11-27**: Status — 11-27 (the non-A options of atrium-project#84 prepared, not pushed)._
@@ -18,7 +19,13 @@
 > This file is the repository's slice only. It replaces the 11-11 slice of the same
 > name; its points that still hold are carried here._
 
-**Status (2026-11-28)**: 🟢 **Released as `v2.0.0-beta` (`328da74`, 11-28): #50 squash-merged (`d20502d`, atrium-project#84's decision 1) after the re-pin to the hub's `ff0a8ea` (`v1`), with the stage paradata from the cluster (runner `f6755d9`, the tag's code); the release run is green and the images are certified. Next, in the hub: the chain sample re-run at this tag, both E2E lanes on the `2.0.0-beta` images, and `doc-schema-v2`'s tag (motyc is asked on atrium-project#84). See the DEVLOG entry of 11-28.**
+**Status (2026-11-29)**: 🟡 **After the release, the command line aligned with the service once more on record 2.0 and
+paradata 3.0 (atrium-project#84, atrium-project#10): `--force` exits with the failed stage's code; the service names
+the TEITOK by the SHA-512 of its bytes. In review: #51 (`v2-beta-post` → `test`), then #52 (`agent-skill-v2-beta` →
+`agent-skill`); the `gh-pages` card deployed. No release in this round (a v2.0.1-beta to be proposed after the
+merges); `doc-schema-v2` waits for motyc on #84.**
+
+**Status (2026-11-28)**: 🟢 **Released as `v2.0.0-beta` (`328da74`, 11-28): #50 squash-merged (`d20502d`, atrium-project#84's decision 1) after the re-pin to the hub's `ff0a8ea` (`v1`), with the stage paradata from the cluster (runner `f6755d9`, the tag's code); the release run is green and the images are certified. Next, in the hub: the chain sample re-run at this tag, both E2E lanes on the `2.0.0-beta` images, and `doc-schema-v2`'s tag (motyc is asked on atrium-project#84). See the DEVLOG entry of 11-28.** _(superseded 11-29: the alignment after the release)_
 
 **Status (2026-11-27, evening)**: 🟡 **ARÚP answered atrium-project#84 (comment 7). #50 is adjusted: the stage scripts and the TEITOK step keep settings and models in `config` and name every file they read or write as an entry by name and SHA-512, `stored: false` (decision 1); `--config-name` goes. See the DEVLOG entry of 11-27 (evening).** _(superseded 11-28: merged and released)_
 

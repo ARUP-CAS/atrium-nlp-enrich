@@ -684,11 +684,14 @@ class PipelineManager:
 
     @staticmethod
     def collect_teitok(result: EnrichmentResult) -> Optional[str]:
+        # The file's bytes decoded as they are (no newline translation): the call's paradata name the
+        # TEITOK by the SHA-512 of `teitok_xml.encode("utf-8")`, which must be the stored file's
+        # (atrium-project#84), as the command line's paradata name it.
         tt = result.output_dir / "TEITOK" / f"{result.doc_id}.teitok.xml"
         if tt.exists():
-            return tt.read_text(encoding="utf-8")
+            return tt.read_bytes().decode("utf-8")
         cands = list((result.output_dir / "TEITOK").glob("*.teitok.xml"))
-        return cands[0].read_text(encoding="utf-8") if cands else None
+        return cands[0].read_bytes().decode("utf-8") if cands else None
 
     @staticmethod
     def collect_ne_summary(result: EnrichmentResult) -> List[Dict[str, Any]]:

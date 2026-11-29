@@ -1236,3 +1236,19 @@ Documentation only; no code, test or configuration change.
   re-run at this tag, since its paradata name #84's PR heads; `doc-schema-v2`'s tag, asked of motyc on
   atrium-project#84.
 * Logs only; not pushed.
+
+## 2026-11-28 (later) — atrium-project#84 / #10: the command line and the service on record 2.0, once more
+
+* **Asked (K4TEL):** after the release, the command line and the service aligned once more on record 2.0 and
+  paradata 3.0; `agent-skill` aligned with `test`.
+* **Changed:** `run_pipeline.py --force` still runs the stages after a failed one, but exits with the
+  first failed stage's code (it exited 0 while the merged paradata said `failed`). The service's paradata name the
+  TEITOK by the SHA-512 of the file's own bytes (`PipelineManager.collect_teitok` decodes the bytes, no newline
+  translation), as the command line's do.
+* **Kept, documented:** `--strict-empty` stays off on the command line: a resumed batch legitimately skips every
+  document, while the service never resumes and always passes it.
+* **Tests:** the `--force` exit code; the TEITOK bytes with CRLF line ends. 1096 passed, 17 skipped.
+* **Pushed (11-29):** #51 (`v2-beta-post` → `test`) and #52 (`agent-skill-v2-beta` → `agent-skill`), with the hub's
+  atrium-project#96 (atrium-project#84); #52 got a follow-up commit for the deletions the first one missed. The
+  `gh-pages` card is deployed. CI: checks green on the first commits.
+

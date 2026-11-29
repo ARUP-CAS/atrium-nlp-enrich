@@ -377,3 +377,19 @@ def test_lang_other_than_cs_is_refused_on_both_sides(capsys):
         "/enrich", files={"file": ("a.csv", CSV_BYTES, "text/csv")}, data={"lang": "de"}
     )
     assert response.status_code == 422
+
+
+def test_the_service_names_the_teitok_by_the_files_own_bytes(tmp_path):
+    """atrium-project#84: the call's paradata name `atr/teitok-xml` by the SHA-512 of the answer's
+    `teitok_xml`, which must be the bytes the stats stage wrote (and the command line's paradata
+    name), CRLF line ends included."""
+    import types
+
+    from service.enrichment import PipelineManager
+
+    folder = tmp_path / "TEITOK"
+    folder.mkdir()
+    data = '<?xml version="1.0"?>\r\n<TEI><text>Hrad</text></TEI>\r\n'.encode("utf-8")
+    (folder / "D1.teitok.xml").write_bytes(data)
+    result = types.SimpleNamespace(output_dir=tmp_path, doc_id="D1")
+    assert PipelineManager.collect_teitok(result).encode("utf-8") == data
