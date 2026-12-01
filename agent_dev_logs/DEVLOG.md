@@ -1252,3 +1252,23 @@ Documentation only; no code, test or configuration change.
   atrium-project#96 (atrium-project#84); #52 got a follow-up commit for the deletions the first one missed. The
   `gh-pages` card is deployed. CI: checks green on the first commits.
 
+## 2026-11-30 — atrium-project#84 file names; #16, #14
+
+* **atrium-project#84:** `atrium_paradata.py` (file names `<run_id>-<8 hex>_<program>.json`, the state file
+  `.state_<same stem>.json`); `docs/reference/paradata.md`, `docs/reference/outputs.md`, `docs/usage.md`.
+* **atrium-project#16:** `.gitattributes` keeps `agent_dev_logs/` out of the release archives.
+* **atrium-project#14:** `.coveragerc` floor 70 (the test lane measured 83.62 % on 11-29).
+* **Tests:** the suite (`-m "not slow" --cov`) 1095 passed, 17 skipped, coverage 83.56 % (floor 70); ruff clean;
+  `tools/docs_check.py` OK.
+* **Not pushed;** no release. Per-PR archives with their descriptions delivered.
+
+## 2026-12-01 (A2) — #53: v2.0.1-beta
+
+* Built on `2d0b6f5`, the re-pin commit that points the hub's reusables at `v1` = `8d0742d`
+  (atrium-project#98).
+* `CITATION.cff` 2.0.1-beta, `date-released` 2026-12-02 (the planned tag day); `para_config.txt` `v2.0.1-beta`;
+  `service/openapi.json` re-exported (`info.version` only).
+* `CONTRIBUTING.md`: the Unreleased row is now v2.0.1-beta, with this PR's changes added.
+* **Checks:** the suite (`-m "not slow" --cov`) 1095 passed, 17 skipped, coverage 83.60 % (floor 70);
+  `check_version.py --tag v2.0.1-beta --require-tag` OK; the hub's `workflow_lint.py` OK.
+* **Not pushed.**

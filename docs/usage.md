@@ -255,8 +255,9 @@ output flags, …) applies unchanged under the runner.
 ### What the runner does
 
 1. **Resolves config** from [config_api.txt](../config_api.txt) (with `$VAR` / `${VAR}` expansion).
-2. **Runs each stage in order**, spacing stage starts by ≥ 1.1 s so the 1-second-resolution paradata filenames
-   (`YYMMDD-HHmmss_nlp-enrich.json`) never collide.
+2. **Runs each stage in order**, spacing stage starts by ≥ 1.1 s. The stages' paradata files never collide: each
+   name carries the stage's start time and the first 8 hex digits of its run id
+   (`YYMMDD-HHmmss-<8 hex>_nlp-enrich.json`).
 3. **Collects** the paradata JSON each stage writes, scoped to **this run only** (paradata files that already
    existed before the run are never merged).
 4. **Merges** all per-stage records into one `<PARADATA_DIR>/<runid>_nlp-enrich_pipeline-run.json` via

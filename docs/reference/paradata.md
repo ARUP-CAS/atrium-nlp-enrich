@@ -19,7 +19,7 @@ Two complementary log surfaces are produced after a run.
 Each of the four pipeline scripts produces one JSON file here, named with the pattern:
 
 ```
-YYMMDD-HHmmss_nlp-enrich.json
+YYMMDD-HHmmss-<8 hex>_nlp-enrich.json
 ```
 
 where the timestamp prefix is the UTC wall-clock time at which the script started. Because every script is an
@@ -51,7 +51,7 @@ than `input_files_total` for partial runs. This is expected behaviour; the diffe
 carried over from a previous invocation.
 
 **Paradata state files.** While a pipeline script is running, [atrium_paradata.py](../../atrium_paradata.py) stores
-intermediate state in a plain-text JSON file inside `<OUTPUT_DIR>/paradata/` (named `.state_<runid>_<program>.json`).
+intermediate state in a plain-text JSON file inside `<OUTPUT_DIR>/paradata/` (named `.state_<runid>-<8 hex>_<program>.json`).
 This file is removed when the script completes. Because it is plain JSON it can be inspected with any text editor if
 a run is interrupted unexpectedly; `run_pipeline.py --clean-state` sweeps stale ones.
 

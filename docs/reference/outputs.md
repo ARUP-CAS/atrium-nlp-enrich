@@ -66,7 +66,7 @@ was given beside what the stages wrote:
 │   ├── <doc_id>.teitok.xml
 │   └── ...
 ├── summary_ne_counts.csv      # stage 4
-├── paradata/                  # every stage: YYMMDD-HHmmss_nlp-enrich.json
+├── paradata/                  # every stage: YYMMDD-HHmmss-<8 hex>_nlp-enrich.json
 └── processing.log
 ```
 

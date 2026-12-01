@@ -12,7 +12,9 @@ omit =
 # (2026-08-06, issue atrium-project#10 Phase 6). Raised from 30 — the suites grew
 # substantially in the 08-05/06 round, and a floor left far below the real number
 # stops being a ratchet: coverage can fall by twenty points and still pass.
-fail_under = 50
+# The project's floor since 2026-11-30: 70 %, the rule atrium-project#14 states. The test lane
+# (docker-tool `build / test`) measured 83.62 % on 2026-11-29; the ratchet note above is the history.
+fail_under = 70
 exclude_lines =
     pragma: no cover
     def __repr__
