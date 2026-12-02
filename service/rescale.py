@@ -7,11 +7,17 @@ pages of a document may differ in size; boxes are clamped to their page; a ``<ch
 type="rescaled">`` in ``<revisionDesc>`` records the transform. Regex primitives
 (``api_util/bbox_scale.py``, ``api_util/page_boxes.py``), no XML parser: legacy exports that
 close ``<name>`` with ``</n>`` are rescaled too (and repaired by default).
+
+``transform_action()`` is the CreateAction of a call that runs no pipeline (``/rescale``,
+``/project_record`` and ``fix_teitok_bboxes.py``, which has no web framework to import). A
+coordinate clamped to its page is box geometry, not text: it is counted (``clamped``, the
+``<change>``), never a ``limits`` note, since a recorded limit is sampling or splitting only.
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Dict, Iterable, Optional, Tuple, Union
 
 from api_util.bbox_scale import detect_source_size, fix_name_close_tags, scale_bbox_coords
 from api_util.page_boxes import (
@@ -22,6 +28,39 @@ from api_util.page_boxes import (
     set_surface_sizes,
     surfaces,
 )
+
+#: AMČR distribution names (atrium-project#84), as service/api.py names them.
+TEITOK_DISTRIBUTION = "atr/teitok-xml"
+RECORD_DISTRIBUTION = "atrium/document-json"
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def transform_action(
+    script: str,
+    config: Dict[str, Any],
+    inputs: Iterable[Tuple[str, bytes, str]],
+    teitok: Union[str, bytes],
+    limits: Iterable[Dict[str, Any]] = (),
+) -> Dict[str, Any]:
+    """The CreateAction of a call that runs no pipeline, built as the pipeline's is (``service/api.py``
+    ``_run_action``): the call's own paradata 3.0 record (written nowhere), what it read as
+    ``object`` -- ``inputs``, each ``(distribution name, bytes, media type)`` -- and the TEITOK it
+    wrote as ``result``, each by its AMČR distribution name and SHA-512, and its ``limits``. It
+    lists no component: no model or converter ran."""
+    import atrium_rocrate
+    from atrium_paradata import ParadataLogger
+
+    settings = {key: value for key, value in config.items() if value is not None}
+    logger = ParadataLogger(
+        "nlp-enrich", {"script": script, **settings}, paradata_dir=None, config_dir=str(_REPO_ROOT)
+    )
+    for name, data, media_type in inputs:
+        logger.add_input(name, data, media_type=media_type)
+    written = teitok if isinstance(teitok, bytes) else teitok.encode("utf-8")
+    logger.add_output(TEITOK_DISTRIBUTION, written, media_type="application/xml")
+    logger.finalize()
+    record = dict(logger.record, components=[], limits=[dict(note) for note in limits])
+    return atrium_rocrate.action_from_paradata(record)
 
 
 class RescaleError(ValueError):

@@ -312,3 +312,116 @@ def test_force_runs_on_after_a_failed_stage_and_still_exits_with_its_code(
     assert rp.main(["--config", str(cfg), "--stages", "manifest", "udp", "--force"]) == 6
     assert len(ran) == 2, "the stage after the failed one still ran"
     assert "failed under --force" in capsys.readouterr().err
+
+
+# ── D13 (atrium-project#84): what the run promised and could not keep fails it ────────────────
+
+
+def _batch_config(tmp_path, n_inputs):
+    cfg = tmp_path / "config_api.txt"
+    cfg.write_text(
+        f'OUTPUT_DIR="{tmp_path}/out"\nPARADATA_DIR="{tmp_path}/out/paradata"\n'
+        f'INPUT_TABLES_DIR="{tmp_path}/in"\nFAIL_ON_EMPTY=true\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "in").mkdir()
+    for k in range(n_inputs):
+        (tmp_path / "in" / f"CTX{k}.csv").write_text("text\nPraha\n", encoding="utf-8")
+    return cfg
+
+
+def test_document_json_out_on_a_batch_is_refused_before_any_stage(tmp_path, monkeypatch, capsys):
+    """One record per run: with two inputs and no doc_id the run used to go on, keep the first
+    record, drop the other and exit 0."""
+    cfg = _batch_config(tmp_path, 2)
+    ran = []
+
+    def two_records(cmd, env, cwd):
+        ran.append(cmd)
+        if "--document-json-dir" in cmd:
+            scratch = Path(cmd[cmd.index("--document-json-dir") + 1])
+            for k in range(2):
+                (scratch / f"CTX{k}.document.json").write_text('{"doc_id": "x"}', encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(rp, "_run_subprocess", two_records)
+    monkeypatch.setattr(rp, "_stage_python_problem", lambda env, stages, values: None)
+    out_json = tmp_path / "asked_for.document.json"
+    argv = ["--config", str(cfg), "--stages", "stats", "--document-json-out", str(out_json)]
+    assert rp.main(argv) == 2
+    assert ran == [] and not out_json.exists()
+    assert "this run has 2 inputs" in capsys.readouterr().err
+    assert rp.main(["--config", str(cfg), "--stages", "stats"]) == 0  # without the flag: a batch
+
+
+def test_the_bridge_never_picks_one_of_several_records(tmp_path, capsys):
+    for k in range(2):
+        (tmp_path / f"CTX{k}.document.json").write_text('{"doc_id": "x"}', encoding="utf-8")
+    out_json = tmp_path / "out" / "asked_for.document.json"
+    assert rp._collect_document_json_output(tmp_path, str(out_json)) is False
+    assert not out_json.exists()
+    assert "2 document records found" in capsys.readouterr().err
+
+
+def _stage_writing_paradata(paradata_dir):
+    from atrium_paradata import ParadataLogger
+
+    def _stage(cmd, env, cwd):
+        ParadataLogger(
+            "nlp-enrich", {"script": "api_4_stats"}, paradata_dir=str(paradata_dir)
+        ).finalize()
+        return 0
+
+    return _stage
+
+
+def test_merged_paradata_that_cannot_be_written_fail_the_run(tmp_path, monkeypatch, capsys):
+    """Until 2026-12 a warning, and the run exited 0 without its provenance (the service then
+    answered 200 with `paradata: null`)."""
+    cfg = _batch_config(tmp_path, 1)
+    monkeypatch.setattr(
+        rp, "_run_subprocess", _stage_writing_paradata(tmp_path / "out" / "paradata")
+    )
+    monkeypatch.setattr(rp, "_stage_python_problem", lambda env, stages, values: None)
+
+    def disk_full(*a, **k):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(rp, "merge_run_paradata", disk_full)
+    assert rp.main(["--config", str(cfg), "--stages", "stats"]) == 1
+    captured = capsys.readouterr()
+    assert rp.PARADATA_NOT_WRITTEN_MARKER in captured.out
+    assert "No space left on device" in captured.err
+    assert not list((tmp_path / "out" / "paradata").glob(".pipeline-run-*"))  # no scratch file left
+
+
+def test_the_merged_record_is_named_by_its_run_id_and_run_uuid(tmp_path, monkeypatch):
+    """`<run_id>-<first 8 hex of run_uuid>_nlp-enrich_pipeline-run.json`, as the stages' files are
+    named: by the one-second run_id alone, two runs merging in the same second overwrote each
+    other."""
+    import json
+    import re
+
+    paradata = tmp_path / "paradata"
+    _stage_writing_paradata(paradata)(None, None, None)
+    args = argparse.Namespace(merged_out=None)
+    monkeypatch.setattr("atrium_paradata.datetime", _FrozenClock)  # both merges in one second
+    assert rp._finalize_merge([], paradata, args, set())
+    assert rp._finalize_merge([], paradata, args, set())
+    merged = sorted(paradata.glob("*_nlp-enrich_pipeline-run.json"))
+    assert len(merged) == 2, "the second merge overwrote the first"
+    for path in merged:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        uuid8 = record["run_uuid"].rsplit(":", 1)[-1][:8]
+        assert path.name == f"{record['run_id']}-{uuid8}_nlp-enrich_pipeline-run.json"
+        assert re.fullmatch(r"\d{6}-\d{6}-[0-9a-f]{8}_nlp-enrich_pipeline-run\.json", path.name)
+
+
+class _FrozenClock:
+    """datetime for atrium_paradata whose now() is one fixed second."""
+
+    @staticmethod
+    def now(tz=None):
+        import datetime as _dt
+
+        return _dt.datetime(2026, 12, 1, 12, 0, 0, tzinfo=tz)

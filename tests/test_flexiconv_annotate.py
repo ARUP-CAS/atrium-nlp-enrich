@@ -283,14 +283,15 @@ def test_manifest_row_cli(tmp_path):
     assert Path(path).read_text(encoding="utf-8").splitlines()[1] == "Druhý odstavec textu."
 
 
-def _manifest_run(tmp_path, annotate):
+def _manifest_run(tmp_path, annotate, empty=False):
     tables, flex = tmp_path / "tables", tmp_path / "flexiconv"
     tables.mkdir(exist_ok=True)
     flex.mkdir(exist_ok=True)
     (tables / "dup.csv").write_text("text,page_num,line_num\nTabulka,1,1\n", encoding="utf-8")
     shutil.copy(FLEX / "txt.teitok.xml", flex / "dup.teitok.xml")
     shutil.copy(FLEX / "page.teitok.xml", flex / "solo.teitok.xml")
-    (flex / "empty.teitok.xml").write_text("<TEI><text><body/></text></TEI>", encoding="utf-8")
+    if empty:
+        (flex / "empty.teitok.xml").write_text("<TEI><text><body/></text></TEI>", encoding="utf-8")
     cfg = tmp_path / "config.txt"
     cfg.write_text(
         f'OUTPUT_DIR="{tmp_path}/out"\n'
@@ -308,7 +309,7 @@ def _manifest_run(tmp_path, annotate):
         ["bash", str(REPO_ROOT / "api_1_manifest.sh")],
         capture_output=True, text=True, cwd=REPO_ROOT, env=env,
     )  # fmt: skip
-    assert run.returncode == 0, run.stderr
+    assert run.returncode == (1 if empty and annotate else 0), run.stderr
     rows = (tmp_path / "out" / "manifest.tsv").read_text(encoding="utf-8").splitlines()[1:]
     return {r.split("\t")[0]: r.split("\t")[2] for r in rows}, run
 
@@ -318,15 +319,21 @@ def test_manifest_stage_takes_converted_documents_in_and_tables_win(tmp_path):
     assert set(manifest) == {"dup", "solo"}
     assert Path(manifest["dup"]).read_text(encoding="utf-8") == "Tabulka"  # the table's text
     assert Path(manifest["solo"]).read_text(encoding="utf-8").startswith("Výzkum proběhl")
-    assert "empty.teitok.xml: no text" in run.stderr
     paradata = next((tmp_path / "out" / "paradata").glob("*.json"))
     skipped = json.loads(paradata.read_text(encoding="utf-8"))
     assert "doc_id dup already comes from a table input" in json.dumps(skipped)
 
 
 def test_manifest_stage_ignores_converted_documents_by_default(tmp_path):
-    manifest, _ = _manifest_run(tmp_path, annotate=False)
+    manifest, _ = _manifest_run(tmp_path, annotate=False, empty=True)
     assert set(manifest) == {"dup"}
+
+
+def test_a_converted_document_without_text_fails_the_manifest(tmp_path):
+    """D13 (atrium-project#84): exit 1, as a table input that yields no text. Until 2026-12 the
+    document was left out with a warning ("costs only that document") and the stage exited 0."""
+    _, run = _manifest_run(tmp_path, annotate=True, empty=True)
+    assert "empty.teitok.xml: no text to annotate. Halting pipeline." in run.stderr
 
 
 # ── the runner ───────────────────────────────────────────────────────────────────────────
@@ -407,3 +414,86 @@ def test_runner_stops_when_the_conversion_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(rp, "_space_stages", lambda last: 0.0)
     assert rp.main(["--config", str(cfg), "--with-flexiconv", "--stages", "manifest"]) == 3
     assert [Path(cmd[1]).name for cmd in calls] == ["api_flexiconv.sh"]
+
+
+# ── api_flexiconv.sh: a requested conversion that cannot run or fails (D13) ──────────────────
+
+_CONVERT_STUB = """import pathlib, sys
+if "--check" in sys.argv:
+    sys.exit({check})
+src = pathlib.Path(sys.argv[1])
+if src.name.startswith("bad"):
+    print(f"[FAIL] {{src.name}}: flexiconv could not read it", file=sys.stderr)
+    sys.exit(1)
+out = pathlib.Path(sys.argv[sys.argv.index("--out-dir") + 1]) / (src.stem + ".teitok.xml")
+out.write_text("<TEI/>", encoding="utf-8")
+print(f"[OK] {{src.name}} -> {{out}}")
+"""
+
+
+def _flexiconv_stage(tmp_path, formats="pdf", docs=("a.pdf",), check=0):
+    """api_flexiconv.sh in a scratch tree, with a stand-in for the flexiconv adapter."""
+    root = tmp_path / "repo"
+    (root / "api_util").mkdir(parents=True)
+    shutil.copy(REPO_ROOT / "api_flexiconv.sh", root)
+    for name in ("atrium_paradata.py", "para_licenses.py", "para_config.txt"):
+        shutil.copy(REPO_ROOT / name, root)
+    (root / "api_util" / "flexiconv_convert.py").write_text(
+        _CONVERT_STUB.format(check=check), encoding="utf-8"
+    )
+    (root / "api_util" / "validate_teitok_xml.py").write_text("", encoding="utf-8")
+    out = tmp_path / "out"
+    if docs is not None:
+        (out / "DOCS").mkdir(parents=True)
+        for name in docs:
+            (out / "DOCS" / name).write_bytes(b"%PDF-1.7")
+    config = tmp_path / "config.txt"
+    config.write_text(
+        f'OUTPUT_DIR="{out}"\nTEITOK_OUTPUT_DIR="{out}/TEITOK"\nPARADATA_DIR="{out}/paradata"\n'
+        f'INPUT_DOCS_DIR="{out}/DOCS"\nFLEXICONV_FORMATS="{formats}"\n',
+        encoding="utf-8",
+    )
+    env = dict(os.environ, ATRIUM_CONFIG=str(config))
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    run = subprocess.run(
+        ["bash", "api_flexiconv.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60
+    )
+    records = [json.loads(p.read_text(encoding="utf-8")) for p in (out / "paradata").glob("*.json")]
+    return run, records
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({"formats": ""}, "FLEXICONV_FORMATS is empty"),
+        ({"docs": None}, "does not exist: nothing to convert"),
+    ],
+    ids=["no-formats", "no-documents-folder"],
+)
+def test_a_conversion_with_nothing_configured_cannot_run(tmp_path, kwargs, error):
+    """--with-flexiconv asked for it: exit 2 and a failed run. Until 2026-12 exit 0, no paradata."""
+    run, records = _flexiconv_stage(tmp_path, **kwargs)
+    assert run.returncode == 2, run.stdout + run.stderr
+    (record,) = records
+    assert record["action_status"] == "failed" and error in record["error"]
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_document_flexiconv_cannot_convert_fails_the_run(tmp_path):
+    """Recorded as failed, naming the file; until 2026-12 as a skip, which reads as a resume."""
+    run, records = _flexiconv_stage(tmp_path, docs=("a.pdf", "bad.pdf"))
+    assert run.returncode == 1, run.stdout + run.stderr
+    (record,) = records
+    assert record["action_status"] == "failed"
+    assert record["error"] == "flexiconv could not convert 1 of 2 document(s): bad.pdf"
+    assert record["skipped_files_detail"] == []
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_flexiconv_not_installed_is_a_failed_run(tmp_path):
+    run, records = _flexiconv_stage(tmp_path, check=1)
+    assert run.returncode == 3, run.stdout + run.stderr
+    (record,) = records
+    assert record["action_status"] == "failed" and "not installed" in record["error"]
+    assert record["skipped_files_detail"] == []

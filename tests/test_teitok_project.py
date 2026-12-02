@@ -530,18 +530,43 @@ def test_cli_projects_one_file(tmp_path):
     assert "#pcat-DRAW" in teitok.read_text(encoding="utf-8")
 
 
-def test_cli_directory_mode_skips_a_format1_file_without_failing(tmp_path, capsys):
-    """A resumed run can leave format-1 files beside new ones; the opt-in stage must not fail
-    the pipeline over them."""
-    shutil.copy(SAMPLES / "CTX000000001.teitok.xml", tmp_path)
-    shutil.copy(FIXTURES / "legacy" / "CTX_format1.teitok.xml", tmp_path)
+def test_cli_directory_mode_fails_on_a_format1_file_with_exit_2(tmp_path, capsys):
+    """D13 (atrium-project#84): the stage was asked for and cannot project a format-1 file left by
+    an earlier run, so it fails with exit 2 and its paradata say `failed`. Until 2026-12 the file
+    was skipped and the stage exited 0. The writer's own files are still projected."""
+    teitok_dir, paradata = tmp_path / "TEITOK", tmp_path / "pd"
+    teitok_dir.mkdir()
+    shutil.copy(SAMPLES / "CTX000000001.teitok.xml", teitok_dir)
+    shutil.copy(FIXTURES / "legacy" / "CTX_format1.teitok.xml", teitok_dir)
     records = tmp_path / "records"
     records.mkdir()
     (records / "CTX000000001.document.json").write_text(json.dumps(RECORD_1), encoding="utf-8")
-    rc = tp.main(["--teitok-dir", str(tmp_path), "--record-dir", str(records), "--in-place"])
-    assert rc == 0
-    assert "#pcat-DRAW" in (tmp_path / "CTX000000001.teitok.xml").read_text(encoding="utf-8")
-    assert "[SKIP] CTX_format1.teitok.xml" in capsys.readouterr().out
+    argv = ["--teitok-dir", str(teitok_dir), "--record-dir", str(records), "--in-place"]
+    rc = tp.main(argv + ["--paradata-dir", str(paradata)])
+    assert rc == 2
+    assert "#pcat-DRAW" in (teitok_dir / "CTX000000001.teitok.xml").read_text(encoding="utf-8")
+    assert "[FAIL] CTX_format1.teitok.xml: not teitok-2" in capsys.readouterr().err
+    (written,) = paradata.glob("*.json")
+    data = json.loads(written.read_text(encoding="utf-8"))
+    assert data["action_status"] == "failed" and "CTX_format1.teitok.xml" in data["error"]
+    assert data["skipped_files_detail"] == []
+
+
+def test_cli_directory_mode_records_a_failed_projection_as_failed(tmp_path, monkeypatch):
+    """A projection that fails exits 1, as before, and is no longer recorded as a skip."""
+    teitok_dir, paradata = tmp_path / "TEITOK", tmp_path / "pd"
+    teitok_dir.mkdir()
+    shutil.copy(SAMPLES / "CTX000000001.teitok.xml", teitok_dir)
+
+    def refuse(*a, **k):
+        raise tp.ProjectionError("not this record's document")
+
+    monkeypatch.setattr(tp, "project_file", refuse)
+    argv = ["--teitok-dir", str(teitok_dir), "--in-place", "--paradata-dir", str(paradata)]
+    assert tp.main(argv) == 1
+    (written,) = paradata.glob("*.json")
+    data = json.loads(written.read_text(encoding="utf-8"))
+    assert data["action_status"] == "failed" and data["skipped_files_detail"] == []
 
 
 def test_cli_directory_mode_accepts_a_seed_paired_by_name(tmp_path):
@@ -684,6 +709,34 @@ class TestService:
         assert body["schema_valid"] is True and body["schema_errors"] == []
         assert body["report"]["page_categories"] == 2
         assert 'ana="#pcat-DRAW"' in body["teitok_xml"]
+
+    def test_project_record_answers_with_the_calls_create_action(self, client):
+        """Every JSON success carries its CreateAction (atrium-project#67 R2): the TEITOK and the
+        record sent as `object`, the projected TEITOK as `result`, by SHA-512. It had none."""
+        import hashlib
+
+        from atrium_rocrate import action_problems
+
+        teitok, record = _sample().encode("utf-8"), json.dumps(RECORD_1).encode("utf-8")
+        resp = client.post(
+            "/project_record",
+            files={
+                "file": ("CTX000000001.teitok.xml", teitok, "application/xml"),
+                "document_json": ("r.json", record, "application/json"),
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        action = body["paradata"]
+        assert action_problems(action) == []
+        assert [(e["name"], e["sha512"]) for e in action["object"]] == [
+            ("atr/teitok-xml", hashlib.sha512(teitok).hexdigest()),
+            ("atrium/document-json", hashlib.sha512(record).hexdigest()),
+        ]
+        assert [(e["name"], e["sha512"]) for e in action["result"]] == [
+            ("atr/teitok-xml", hashlib.sha512(body["teitok_xml"].encode("utf-8")).hexdigest())
+        ]
+        assert body["limits_applied"] == [] == action["paradataRecord"]["limits"]
 
     def test_project_record_as_xml(self, client):
         resp = client.post(

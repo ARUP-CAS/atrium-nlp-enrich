@@ -115,11 +115,13 @@ for csv_file in "${INPUT_TABLES_DIR}"/*.csv "${INPUT_TABLES_DIR}"/*.xlsx "${INPU
         WRITTEN_FILES+=("$TXT_FILE" "${TXT_FILE%.txt}.rows.tsv")
         python3 atrium_paradata.py success --state "$PARA_STATE" --type tsv
     else
-        # P1 FIX: Log the failure and exit immediately to halt the pipeline
-        python3 atrium_paradata.py skip \
+        # D13 (atrium-project#84): a failed input fails the run, recorded as failed (a skip would
+        # read as a resumed document), and halts the pipeline.
+        python3 atrium_paradata.py fail \
             --state "$PARA_STATE" \
-            --file  "$csv_file" \
-            --reason "manifest row generation failed"
+            --error "the manifest row of $(basename "$csv_file") could not be made"
+        name_files
+        python3 atrium_paradata.py finish --state "$PARA_STATE" --input-total "$TOTAL"
 
         echo "[CRITICAL ERROR] Manifest generation failed for ${csv_file}. Halting pipeline." >&2
         exit 1
@@ -162,12 +164,15 @@ if [[ -n "$FLEXICONV_INPUT_DIR" ]]; then
             WRITTEN_FILES+=("$TXT_FILE" "${TXT_FILE%.txt}.rows.tsv")
             python3 atrium_paradata.py success --state "$PARA_STATE" --type tsv
         else
-            # an empty conversion (no text) costs only that document
-            python3 atrium_paradata.py skip \
+            # D13: a converted document without text fails the run, as a table input does. Until
+            # 2026-12 it was left out of the manifest with a warning, and the run went on.
+            python3 atrium_paradata.py fail \
                 --state "$PARA_STATE" \
-                --file  "$teitok_file" \
-                --reason "no text in converted document"
-            echo "[WARN] ${teitok_file}: no text, not added to the manifest." >&2
+                --error "no text in the converted document $(basename "$teitok_file")"
+            name_files
+            python3 atrium_paradata.py finish --state "$PARA_STATE" --input-total "$TOTAL"
+            echo "[CRITICAL ERROR] ${teitok_file}: no text to annotate. Halting pipeline." >&2
+            exit 1
         fi
     done
 fi

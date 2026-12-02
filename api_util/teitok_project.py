@@ -76,6 +76,10 @@ CLI::
     python -m api_util.teitok_project --teitok X.teitok.xml --record X.document.json --out Y.teitok.xml
     python -m api_util.teitok_project --teitok-dir data_samples/TEITOK --record-dir records/ \\
         --in-place   # what run_pipeline runs
+
+``--teitok-dir`` exits 1 when a projection fails and 2 when a file is not this writer's
+``teitok-2`` output (an older file: regenerate it with ``REGENERATE_TEITOK=true``); either way its
+paradata say ``failed``.
 """
 
 from __future__ import annotations
@@ -850,15 +854,22 @@ def _run_directory(args: argparse.Namespace) -> int:
             config_dir=str(Path(__file__).resolve().parents[1]),
         )
     failed = 0
+    cannot_run = 0
     try:
         for path in files:
             doc_id = doc_id_from_path(path)
             if not args.force and _file_writer_format(path) != WRITER_FORMAT:
-                # A format-1 file left by an earlier run (REGENERATE_TEITOK rewrites it): not an
-                # error of this opt-in stage, so it must not fail the pipeline.
-                print(f"[SKIP] {path.name}: not {WRITER_FORMAT}; regenerate it to project")
+                # A format-1 file left by an earlier run: the stage was asked for and cannot project
+                # it, so the run fails with exit 2 (D13, atrium-project#84). Until 2026-12 it was
+                # skipped and the stage exited 0.
+                cannot_run += 1
+                print(
+                    f"[FAIL] {path.name}: not {WRITER_FORMAT}; regenerate it (REGENERATE_TEITOK=true) "
+                    "to project",
+                    file=sys.stderr,
+                )
                 if logger:
-                    logger.log_skip(str(path), f"not {WRITER_FORMAT}")
+                    logger.fail(f"{path.name}: not {WRITER_FORMAT}; regenerate it to project")
                 continue
             record = Path(args.record_dir) / f"{doc_id}.document.json" if args.record_dir else None
             if logger and record is not None and record.is_file():
@@ -875,7 +886,7 @@ def _run_directory(args: argparse.Namespace) -> int:
                 failed += 1
                 print(f"[FAIL] {path.name}: {exc}", file=sys.stderr)
                 if logger:
-                    logger.log_skip(str(path), str(exc))
+                    logger.fail(f"{path.name}: {exc}")  # recorded as failed, not as a skip (D13)
                 continue
             print(f"[OK] {path.name}: {json.dumps(_summary(report), ensure_ascii=False)}")
             if logger:
@@ -884,7 +895,9 @@ def _run_directory(args: argparse.Namespace) -> int:
     finally:
         if logger:
             logger.finalize(input_total=len(files))
-    print(f"TEITOK projection: {len(files) - failed}/{len(files)} documents")
+    print(f"TEITOK projection: {len(files) - failed - cannot_run}/{len(files)} documents")
+    if cannot_run:
+        return 2
     return 1 if failed else 0
 
 

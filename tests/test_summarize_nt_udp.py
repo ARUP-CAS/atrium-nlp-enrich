@@ -108,3 +108,152 @@ def test_a_record_write_that_fails_fails_the_document(tmp_path, monkeypatch):
     ok, state = _one_document(tmp_path, monkeypatch, hook)
     assert ok is False
     assert state["outputs"] == []
+
+
+# ── D13 (atrium-project#84): a step that fails fails the document ───────────────────────────
+
+_CONLLU_3 = (
+    "# sent_id = 1\n"
+    "1\tJan\tJan\tPROPN\t_\t_\t2\tnsubj\t_\t_\n"
+    "2\tžil\tžít\tVERB\t_\t_\t0\troot\t_\t_\n"
+    "3\tv\tv\tADP\t_\t_\t4\tcase\t_\t_\n"
+    "4-5\tvePraze\t_\t_\t_\t_\t_\t_\t_\t_\n"
+    "4\tve\tv\tADP\t_\t_\t5\tcase\t_\t_\n"
+    "5\tPraze\tPraha\tPROPN\t_\t_\t2\tobl\t_\t_\n"
+    "5.1\tx\tx\tX\t_\t_\t_\t_\t_\t_\n\n"
+)
+_TAGS = ["B-PERSON", "O", "O", "O", "B-GPE"]
+
+
+def _tsv(tags):
+    return [{"token": f"t{i}", "tag": t} for i, t in enumerate(tags)]
+
+
+def test_ner_tags_are_merged_only_onto_as_many_words(tmp_path):
+    """The tags are merged by position, so NameTag must have tagged exactly the CoNLL-U's words
+    (not the range line, not the empty node). Until 2026-12 extra tags were dropped and trailing
+    words left untagged; the document now fails and nothing is written."""
+    conllu = tmp_path / "d.conllu"
+    conllu.write_text(_CONLLU_3, encoding="utf-8")
+    out = tmp_path / "merged.conllu"
+    for tags in (_TAGS[:-1], _TAGS + ["O"]):
+        assert summarize_nt_udp.merge_and_write(conllu, _tsv(tags), out) is False
+        assert not out.exists()
+    assert summarize_nt_udp.merge_and_write(conllu, _tsv(_TAGS), out) is True
+    merged = out.read_text(encoding="utf-8")
+    assert "\tNER=B-PERSON\n" in merged and merged.rstrip().endswith("x\tX\t_\t_\t_\t_\t_\t_")
+    assert "5\tPraze\tPraha\tPROPN\t_\t_\t2\tobl\t_\tNER=B-GPE\n" in merged
+
+
+def test_a_document_whose_tag_count_differs_fails(tmp_path):
+    ne = tmp_path / "ne"
+    ne.mkdir()
+    (ne / "d-1.tsv").write_text(
+        "Word\tTag\tNE\n" + "".join(f"t\t{t}\t\n" for t in _TAGS[:-1]), encoding="utf-8"
+    )
+    conllu = tmp_path / "d.conllu"
+    conllu.write_text(_CONLLU_3, encoding="utf-8")
+    (tmp_path / "out").mkdir()
+    ok = summarize_nt_udp.process_single_document(
+        conllu_file=str(conllu), ne_dir=str(ne), output_dir=str(tmp_path / "out")
+    )
+    assert ok is False
+    assert not (tmp_path / "out" / "d.conllu").exists()
+    assert not (tmp_path / "out" / "d.csv").exists()
+
+
+def test_a_merged_conllu_that_cannot_be_read_is_an_error(tmp_path, monkeypatch):
+    """Until 2026-12 an error while the rows were collected was a warning and no rows: the CSV
+    and the summary rows went missing while the document counted as done."""
+    import pytest
+
+    out = _merged_document(tmp_path)
+
+    def read_error(_misc):
+        raise OSError("Input/output error")
+
+    monkeypatch.setattr(summarize_nt_udp, "parse_misc", read_error)
+    with pytest.raises(OSError):
+        summarize_nt_udp._collect_merged_rows(out / "d.conllu")
+    ok = summarize_nt_udp.process_single_document(
+        conllu_file=str(tmp_path / "d.conllu"), ne_dir=str(tmp_path / "ne"), output_dir=str(out)
+    )
+    assert ok is False
+
+
+def _merged_document(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "d.conllu").write_text(
+        "# sent_id = 1\n1\tPraha\tPraha\tPROPN\t_\t_\t0\troot\t_\tNER=B-GPE\n\n", encoding="utf-8"
+    )
+    return out
+
+
+def test_a_summary_that_cannot_be_written_fails_the_document(tmp_path):
+    out = _merged_document(tmp_path)
+    blocked = tmp_path / "summary_ne_counts.csv"
+    blocked.mkdir()  # a directory where the summary file goes
+    ok = summarize_nt_udp.process_single_document(
+        conllu_file=str(tmp_path / "d.conllu"),
+        ne_dir=str(tmp_path / "ne"),
+        output_dir=str(out),
+        save_csv=False,
+        summary_csv=str(blocked),
+    )
+    assert ok is False
+
+
+def test_a_document_csv_that_cannot_be_written_fails_the_document(tmp_path, monkeypatch):
+    """Until 2026-12 the error was printed and the document counted as done; a half-written CSV is
+    not left behind for a resumed run to keep."""
+
+    class FullDisk:
+        def __init__(self, *a, **k):
+            raise OSError("No space left on device")
+
+    monkeypatch.setattr(summarize_nt_udp.csv, "DictWriter", FullDisk)
+    out = _merged_document(tmp_path)
+    ok = summarize_nt_udp.process_single_document(
+        conllu_file=str(tmp_path / "d.conllu"), ne_dir=str(tmp_path / "ne"), output_dir=str(out)
+    )
+    assert ok is False
+    assert not (out / "d.csv").exists()
+
+
+def test_a_teitok_that_was_not_written_fails_the_document_before_the_record(tmp_path, monkeypatch):
+    """write_teitok_merged() returning False was ignored: the document counted as done and the
+    hook wrote its record."""
+    import api_util.document_hook as document_hook
+
+    hooked = []
+    monkeypatch.setattr(document_hook, "run_document_hook", lambda **kw: hooked.append(kw))
+    monkeypatch.setattr(summarize_nt_udp, "write_teitok_merged", lambda *a, **k: False)
+    out = _merged_document(tmp_path)
+    records = tmp_path / "records"
+    records.mkdir()
+    ok = summarize_nt_udp.process_single_document(
+        conllu_file=str(tmp_path / "d.conllu"),
+        ne_dir=str(tmp_path / "ne"),
+        output_dir=str(out),
+        save_teitok=True,
+        teitok_out=str(tmp_path / "TEITOK"),
+        document_json_dir=str(records),
+    )
+    assert ok is False
+    assert hooked == [], "no record is written for a document whose TEITOK failed"
+
+
+def test_directory_mode_exits_non_zero_when_a_document_fails(tmp_path, monkeypatch):
+    """process_pipeline() ignored what process_single_document() returned, so the standalone
+    directory mode exited 0 whatever failed."""
+    import pytest
+
+    (tmp_path / "udp").mkdir()
+    (tmp_path / "udp" / "d.conllu").write_text("# sent_id = 1\n", encoding="utf-8")
+    monkeypatch.setattr(summarize_nt_udp, "process_single_document", lambda **kw: False)
+    with pytest.raises(SystemExit) as stop:
+        summarize_nt_udp.process_pipeline(
+            str(tmp_path / "udp"), str(tmp_path / "ne"), str(tmp_path / "out"), None, None
+        )
+    assert stop.value.code == 1

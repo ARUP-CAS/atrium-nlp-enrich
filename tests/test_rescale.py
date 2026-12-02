@@ -343,3 +343,45 @@ def test_endpoint_scale_form(test_client):
         data={"width": "500", "height": "1000"},
     )
     assert r.status_code == 422 and "scale" in r.json()["detail"]
+
+
+def test_the_endpoint_answers_with_the_calls_create_action(test_client):
+    """Every JSON success carries its CreateAction (atrium-project#67 R2); /rescale had none. The
+    coordinates moved onto their page are its `limits`: box geometry, never text."""
+    import hashlib
+
+    from atrium_rocrate import action_problems
+
+    off_page = TWO_PAGES.replace(
+        'id="w-2" bbox="100 200 300 400"', 'id="w-2" bbox="100 200 2500 1400"'
+    ).encode("utf-8")
+    r = test_client.post(
+        "/rescale",
+        files={"file": ("d.teitok.xml", off_page, "application/xml")},
+        data={"scale": "1"},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    action = body["paradata"]
+    assert action_problems(action) == []
+    assert [(e["name"], e["sha512"]) for e in action["object"]] == [
+        ("atr/teitok-xml", hashlib.sha512(off_page).hexdigest())
+    ]
+    assert [(e["name"], e["sha512"]) for e in action["result"]] == [
+        ("atr/teitok-xml", hashlib.sha512(body["teitok_xml"].encode("utf-8")).hexdigest())
+    ]
+    assert body["limits_applied"] == []
+    assert body["clamped"] == 2
+    record = action["paradataRecord"]
+    assert record["limits"] == body["limits_applied"] and record["components"] == []
+    assert record["config"] == {"script": "rescale", "scale": 1.0, "fix_names": True}
+
+    unclamped = test_client.post(
+        "/rescale",
+        files={"file": ("d.teitok.xml", TWO_PAGES.encode("utf-8"), "application/xml")},
+        data={"scale": "0.5"},
+    ).json()
+    assert (
+        unclamped["limits_applied"] == []
+        and unclamped["paradata"]["paradataRecord"]["limits"] == []
+    )

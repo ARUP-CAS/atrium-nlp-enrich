@@ -134,6 +134,8 @@ def _pipeline(cmd, **_kwargs):
     logs.append(fourth.stdout + fourth.stderr)
     if doc_json and doc_json_out and fourth.returncode == 0:
         run_pipeline._collect_document_json_output(scratch, doc_json_out, doc_id)
+    # the stages' records merged into the run's, as run_pipeline.py does after its stages
+    run_pipeline._finalize_merge([], out / "paradata", SimpleNamespace(merged_out=None), set())
     return SimpleNamespace(returncode=fourth.returncode, stdout="", stderr="\n".join(logs))
 
 
@@ -416,6 +418,26 @@ def test_exit_5_is_its_own_error(tmp_path, monkeypatch):
     )
     assert response.status_code == 500
     assert "output contract" in response.json()["detail"]
+
+
+def test_a_layout_stage_4_cannot_use_in_full_is_422(tmp_path, monkeypatch):
+    """Exit 5 with stage 4's layout line is the upload's defect (boxes that cannot be placed, text
+    and layout out of page order), not the writer's: 422, the line first. Until 2026-12 stage 4
+    wrote the TEITOK without that layout and the call answered 200."""
+    monkeypatch.setattr(enr, "_API_JOBS_ROOT", tmp_path)
+    line = "[layout] NOT USABLE a: a.teitok.xml: 2 relative (pct:) boxes on pages of unknown size"
+    monkeypatch.setattr(
+        enr.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(returncode=5, stdout="", stderr=line),
+    )
+    response = TestClient(app).post(
+        "/enrich", files={"file": ("a.csv", b"text\nPraha\n", "text/csv")}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith(
+        "The layout cannot be used in full (exit 5): a: a.teitok.xml: 2 relative (pct:) boxes"
+    )
 
 
 def test_upload_helpers():

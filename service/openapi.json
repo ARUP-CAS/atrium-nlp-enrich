@@ -370,7 +370,7 @@
     "/rescale": {
       "post": {
         "summary": "Rescale",
-        "description": "Rescale a TEITOK document's coordinates to page images of another size.\n\nPure XML coordinate transform (no pipeline). Either ``width`` × ``height``\n(every page image has that size) or ``scale`` (every page image is ``scale``\ntimes its ``<surface>``; the form for documents whose pages differ in size).\nPage by page, every ``bbox`` is scaled by the ``<surface>`` of the page it is\non and clamped to it; each ``<surface>`` gets its own new ``lrx``/``lry``; a\n``<change type=\"rescaled\">`` records the transform. By default it also\nrepairs the malformed ``<name>…</n>`` named-entity closings to ``</name>``\n(set ``fix_names=false`` to disable). ``format=json`` (default) returns the\nrewritten XML plus scale metadata (``pages``: source and target size of\nevery page; ``clamped``: coordinates moved onto the page); ``format=xml``\nstreams the rescaled ``.teitok.xml`` file.",
+        "description": "Rescale a TEITOK document's coordinates to page images of another size.\n\nPure XML coordinate transform (no pipeline). Either ``width`` × ``height``\n(every page image has that size) or ``scale`` (every page image is ``scale``\ntimes its ``<surface>``; the form for documents whose pages differ in size).\nPage by page, every ``bbox`` is scaled by the ``<surface>`` of the page it is\non and clamped to it; each ``<surface>`` gets its own new ``lrx``/``lry``; a\n``<change type=\"rescaled\">`` records the transform. By default it also\nrepairs the malformed ``<name>…</n>`` named-entity closings to ``</name>``\n(set ``fix_names=false`` to disable). ``format=json`` (default) returns the\nrewritten XML plus scale metadata (``pages``: source and target size of\nevery page; ``clamped``: coordinates moved onto the page), the call's\n``paradata`` (its CreateAction) and ``limits_applied`` (empty: no content\nlimit applies); ``format=xml`` streams the rescaled\n``.teitok.xml`` file.",
         "operationId": "rescale",
         "requestBody": {
           "content": {
@@ -434,7 +434,7 @@
     "/project_record": {
       "post": {
         "summary": "Project Record",
-        "description": "Project a finished record onto its TEITOK file (atrium-project#70, flexiconv#1).\n\nPure XML transform (no pipeline), for a record that is complete only after this service ran:\nthe page categories become ``pb/@ana`` plus a ``classDecl`` taxonomy, and keyword-extract's\nTEATER/AMČR categories and controlled keywords, and its statistical keywords (the record's\n``keywords`` block, atrium-project#73), become ``profileDesc/textClass/keywords``, each pointing\nat its pages, and each page's lists get an id its ``<pb>`` names (ufal/flexiconv#1). Only the\nheader and the attributes of ``<pb>`` change. Re-projecting replaces\nan earlier projection. Refused (422) when the TEITOK is not the record's document (its\n``<title>`` is neither ``doc_id`` nor the id of ``source.filename``), not this writer's\n``teitok-2`` output, or not valid. Off AMČR's production chain, whose stored TEITOK keeps\nlinguistics and layout only.",
+        "description": "Project a finished record onto its TEITOK file (atrium-project#70, flexiconv#1).\n\nPure XML transform (no pipeline), for a record that is complete only after this service ran:\nthe page categories become ``pb/@ana`` plus a ``classDecl`` taxonomy, and keyword-extract's\nTEATER/AMČR categories and controlled keywords, and its statistical keywords (the record's\n``keywords`` block, atrium-project#73), become ``profileDesc/textClass/keywords``, each pointing\nat its pages, and each page's lists get an id its ``<pb>`` names (ufal/flexiconv#1). Only the\nheader and the attributes of ``<pb>`` change. Re-projecting replaces\nan earlier projection. Refused (422) when the TEITOK is not the record's document (its\n``<title>`` is neither ``doc_id`` nor the id of ``source.filename``), not this writer's\n``teitok-2`` output, or not valid. Off AMČR's production chain, whose stored TEITOK keeps\nlinguistics and layout only. ``format=json`` carries the call's ``paradata`` (its CreateAction).",
         "operationId": "project_record",
         "requestBody": {
           "content": {
@@ -1968,7 +1968,7 @@
                 "type": "null"
               }
             ],
-            "description": "The call's provenance: its Process Run Crate `CreateAction` (paradata 3.0, atrium-project#84), built from the pipeline run's merged paradata record. `object`: what was sent (`original`) and the record version read; `result`: the record written (`atrium/document-json`, with the blocks and fields written) and the TEITOK (`atr/teitok-xml`), each by SHA-512. Null only when the run left no paradata."
+            "description": "The call's provenance: its Process Run Crate `CreateAction` (paradata 3.0, atrium-project#84), built from the pipeline run's merged paradata record. `object`: what was sent (`original`) and the record version read; `result`: the record written (`atrium/document-json`, with the blocks and fields written) and the TEITOK (`atr/teitok-xml`), each by SHA-512. A run that left no paradata fails the call (500); `format=zip` carries the same action as `paradata/<doc_id>.create-action.json`."
           },
           "limits_applied": {
             "items": {
@@ -2773,6 +2773,18 @@
             },
             "type": "array",
             "title": "Schema Errors"
+          },
+          "paradata": {
+            "$ref": "#/components/schemas/CreateAction",
+            "description": "The call's provenance: its Process Run Crate `CreateAction` (paradata 3.0). `object`: the TEITOK (`atr/teitok-xml`) and the record (`atrium/document-json`) sent; `result`: the projected TEITOK; each by SHA-512."
+          },
+          "limits_applied": {
+            "items": {
+              "$ref": "#/components/schemas/LimitNote"
+            },
+            "type": "array",
+            "title": "Limits Applied",
+            "description": "Always empty: nothing is sampled or split."
           }
         },
         "additionalProperties": true,
@@ -2782,7 +2794,9 @@
           "teitok_xml",
           "report",
           "schema_valid",
-          "schema_errors"
+          "schema_errors",
+          "paradata",
+          "limits_applied"
         ],
         "title": "ProjectRecordResponse",
         "description": "The TEITOK document with the record projected onto its header (atrium-project#70)."
@@ -2882,6 +2896,18 @@
             },
             "type": "array",
             "title": "Schema Errors"
+          },
+          "paradata": {
+            "$ref": "#/components/schemas/CreateAction",
+            "description": "The call's provenance: its Process Run Crate `CreateAction` (paradata 3.0). `object`: the TEITOK sent (`atr/teitok-xml`); `result`: the rescaled TEITOK; each by SHA-512."
+          },
+          "limits_applied": {
+            "items": {
+              "$ref": "#/components/schemas/LimitNote"
+            },
+            "type": "array",
+            "title": "Limits Applied",
+            "description": "Always empty: a rescale applies no content limit. Coordinates moved onto their page are box geometry, not text; they are counted in `clamped` and in the TEITOK's `<change>`."
           }
         },
         "additionalProperties": true,
@@ -2897,7 +2923,9 @@
           "clamped",
           "name_tags_fixed",
           "schema_valid",
-          "schema_errors"
+          "schema_errors",
+          "paradata",
+          "limits_applied"
         ],
         "title": "RescaleResponse",
         "description": "The rescaled TEITOK document and what was changed."

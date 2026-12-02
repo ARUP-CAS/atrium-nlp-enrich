@@ -270,43 +270,60 @@ def get_sorted_tsv_content(doc_tsv_dir):
     return all_data
 
 
+def _is_word_line(line):
+    """A CoNLL-U syntactic word: not a comment, a multi-word token range or an empty node. These
+    are what NameTag tags, one TSV row each."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        return False
+    cols = stripped.split("\t")
+    return len(cols) >= 2 and "-" not in cols[0] and "." not in cols[0]
+
+
 def merge_and_write(conllu_path, tsv_data, output_path):
-    tsv_index = 0
-    tsv_len = len(tsv_data)
+    """Write the CoNLL-U with each word's NameTag tag in MISC (``NER=``). The tags are merged by
+    position, so NameTag must have tagged exactly the CoNLL-U's words: on a different count the
+    document fails and nothing is written (D13, atrium-project#84). Until 2026-12 extra tags were
+    dropped and trailing words left untagged."""
     try:
-        with (
-            open(conllu_path, "r", encoding="utf-8") as f_conllu,
-            open(output_path, "w", encoding="utf-8") as f_out,
-        ):
-            for line in f_conllu:
-                stripped_line = line.strip()
-                if not stripped_line or stripped_line.startswith("#"):
+        with open(conllu_path, "r", encoding="utf-8") as f_conllu:
+            lines = f_conllu.readlines()
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"Error merging {conllu_path}: {e}", file=sys.stderr)
+        return False
+    words = sum(1 for line in lines if _is_word_line(line))
+    if words != len(tsv_data):
+        print(
+            f"Error merging {conllu_path}: NameTag tagged {len(tsv_data)} token(s), the CoNLL-U "
+            f"has {words} word(s); the tags cannot be merged by position",
+            file=sys.stderr,
+        )
+        return False
+    tsv_index = 0
+    try:
+        with open(output_path, "w", encoding="utf-8") as f_out:
+            for line in lines:
+                if not _is_word_line(line):
                     f_out.write(line)
                     continue
-
-                cols = stripped_line.split("\t")
-                if len(cols) >= 2 and "-" not in cols[0] and "." not in cols[0]:
-                    if tsv_index < tsv_len:
-                        tsv_item = tsv_data[tsv_index]
-                        new_attr = f"NER={tsv_item['tag']}"
-                        if len(cols) > 9:
-                            if cols[9] == "_":
-                                cols[9] = new_attr
-                            else:
-                                cols[9] += f"|{new_attr}"
-                        else:
-                            while len(cols) < 9:
-                                cols.append("_")
-                            cols.append(new_attr)
-                        f_out.write("\t".join(cols) + "\n")
-                        tsv_index += 1
+                cols = line.strip().split("\t")
+                new_attr = f"NER={tsv_data[tsv_index]['tag']}"
+                if len(cols) > 9:
+                    if cols[9] == "_":
+                        cols[9] = new_attr
                     else:
-                        f_out.write(line)
+                        cols[9] += f"|{new_attr}"
                 else:
-                    f_out.write(line)
+                    while len(cols) < 9:
+                        cols.append("_")
+                    cols.append(new_attr)
+                f_out.write("\t".join(cols) + "\n")
+                tsv_index += 1
         return True
     except Exception as e:
         print(f"Error merging {conllu_path}: {e}", file=sys.stderr)
+        # A half-written file would read as merged on a resumed run.
+        Path(output_path).unlink(missing_ok=True)
         return False
 
 
@@ -346,13 +363,16 @@ def write_document_csv(rows, out_path):
         + sorted(list(feature_keys))
         + sorted(list(misc_keys))
     )
+    # An error is raised, never printed and passed over (D13): the caller fails the document.
     try:
         with open(out_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=header, quoting=csv.QUOTE_ALL, quotechar='"')
             writer.writeheader()
             writer.writerows(rows)
-    except Exception as e:
-        print(f"  [Error] writing {out_path}: {e}", file=sys.stderr)
+    except BaseException:
+        # A half-written CSV would read as done on a resumed run.
+        Path(out_path).unlink(missing_ok=True)
+        raise
 
 
 # ── FIX #8: single-pass reader ───────────────────────────────────────────────
@@ -365,7 +385,10 @@ def _collect_merged_rows(merged_filepath, rows=None, doc_id=""):
     (``page_rows.word_pages``); an entity counts on the page of its ``B-`` token. Without a
     rows file, only an old per-page CoNLL-U (``# sent_id = 1`` restarting) has more than one
     page. UDPipe chunk starts (``# chunk_start``, formerly ``# page_break = true``) are never
-    pages -- they used to be, which made "pages" of ~900-word chunks (issue #38, A)."""
+    pages -- they used to be, which made "pages" of ~900-word chunks (issue #38, A).
+
+    A file that cannot be read raises: the CSV and the summary rows are never left out of a run
+    that succeeds (D13, atrium-project#84). Until 2026-12 it warned and returned nothing."""
     all_rows = []
     entities_by_page: dict = {}
     word_pages = [
@@ -384,55 +407,50 @@ def _collect_merged_rows(merged_filepath, rows=None, doc_id=""):
             entities_by_page.setdefault(current_entity_page, []).append((text, current_entity_type))
         current_entity_toks, current_entity_type = [], None
 
-    try:
-        with open(merged_filepath, "r", encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if line.startswith("#") or not line:
-                    continue
+    with open(merged_filepath, "r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line.startswith("#") or not line:
+                continue
 
-                cols = line.split("\t")
-                if len(cols) < 10 or "-" in cols[0]:
-                    continue
-                if "." not in cols[0]:  # an empty node stays on the page of the word before it
-                    if word_no < len(word_pages):
-                        page = word_pages[word_no]
-                    word_no += 1
+            cols = line.split("\t")
+            if len(cols) < 10 or "-" in cols[0]:
+                continue
+            if "." not in cols[0]:  # an empty node stays on the page of the word before it
+                if word_no < len(word_pages):
+                    page = word_pages[word_no]
+                word_no += 1
 
-                misc = parse_misc(cols[9])
-                feats = parse_features(cols[5])
-                ner_tag = misc.get("NER", "")
+            misc = parse_misc(cols[9])
+            feats = parse_features(cols[5])
+            ner_tag = misc.get("NER", "")
 
-                row = {
-                    "page_id": page,
-                    "token": cols[1],
-                    "lemma": cols[2],
-                    "position": cols[0],
-                    "nameTag": ner_tag,
-                    "NE": get_ne_explanation(ner_tag),
-                }
-                for k, v in feats.items():
-                    row[f"udpipe.feats.{k}"] = v
-                for k, v in misc.items():
-                    if k != "NER":
-                        row[f"udpipe.misc.{k}"] = v
-                all_rows.append(row)
+            row = {
+                "page_id": page,
+                "token": cols[1],
+                "lemma": cols[2],
+                "position": cols[0],
+                "nameTag": ner_tag,
+                "NE": get_ne_explanation(ner_tag),
+            }
+            for k, v in feats.items():
+                row[f"udpipe.feats.{k}"] = v
+            for k, v in misc.items():
+                if k != "NER":
+                    row[f"udpipe.misc.{k}"] = v
+            all_rows.append(row)
 
-                if ner_tag.startswith("B-"):
-                    _flush_entity()
-                    current_entity_toks = [cols[1]]
-                    current_entity_type = get_ne_explanation(ner_tag)
-                    current_entity_page = page
-                elif ner_tag.startswith("I-") and current_entity_toks:
-                    current_entity_toks.append(cols[1])
-                else:
-                    _flush_entity()
+            if ner_tag.startswith("B-"):
+                _flush_entity()
+                current_entity_toks = [cols[1]]
+                current_entity_type = get_ne_explanation(ner_tag)
+                current_entity_page = page
+            elif ner_tag.startswith("I-") and current_entity_toks:
+                current_entity_toks.append(cols[1])
+            else:
+                _flush_entity()
 
-            _flush_entity()
-
-    except Exception as exc:
-        print(f"  [Warn] collecting merged rows from {merged_filepath}: {exc}", file=sys.stderr)
-        return [], {}
+        _flush_entity()
 
     return all_rows, entities_by_page
 
@@ -460,27 +478,26 @@ def _write_summary_rows_from_data(doc_name, entities_by_page, summary_csv_path):
     top_n = tool_limits.NE_SUMMARY_TOP_N.get()
     trimmed = 0
     write_header = not os.path.isfile(summary_csv_path)
-    try:
-        with open(summary_csv_path, "a", newline="", encoding="utf-8-sig") as fh:
-            w = csv.writer(fh, quoting=csv.QUOTE_ALL, quotechar='"')
-            if write_header:
-                header = ["file", "page"] + [
-                    x for i in range(1, top_n + 1) for x in (f"ne{i}", f"type{i}", f"cnt-{i}")
-                ]
-                w.writerow(header)
-            for page_num, ents in sorted(entities_by_page.items()):
-                counts = Counter(ents)
-                trimmed += len(counts) > top_n
-                c = counts.most_common(top_n)
-                row = [doc_name, page_num]
-                for (ne_text, ne_type), cnt in c:
-                    row.extend([ne_text, ne_type, cnt])
-                missing = top_n - len(c)
-                if missing > 0:
-                    row.extend(["", "", 0] * missing)
-                w.writerow(row)
-    except Exception as exc:
-        print(f"  [Warn] writing summary CSV: {exc}", file=sys.stderr)
+    # An error is raised, never printed and passed over: the summary (the service's `ne_summary`)
+    # is not left without the document's rows in a run that succeeds (D13, atrium-project#84).
+    with open(summary_csv_path, "a", newline="", encoding="utf-8-sig") as fh:
+        w = csv.writer(fh, quoting=csv.QUOTE_ALL, quotechar='"')
+        if write_header:
+            header = ["file", "page"] + [
+                x for i in range(1, top_n + 1) for x in (f"ne{i}", f"type{i}", f"cnt-{i}")
+            ]
+            w.writerow(header)
+        for page_num, ents in sorted(entities_by_page.items()):
+            counts = Counter(ents)
+            trimmed += len(counts) > top_n
+            c = counts.most_common(top_n)
+            row = [doc_name, page_num]
+            for (ne_text, ne_type), cnt in c:
+                row.extend([ne_text, ne_type, cnt])
+            missing = top_n - len(c)
+            if missing > 0:
+                row.extend(["", "", 0] * missing)
+            w.writerow(row)
     return trimmed
 
 
@@ -608,6 +625,10 @@ def process_single_document(
     if save_teitok and teitok_out_path:
         teitok_out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    # Where the layout comes from, decided before anything is written: an ambiguous converted
+    # file raises doc_identity.LayoutError, and the document fails with nothing written for it.
+    layout = layout_source(doc_name, alto_dir, flexiconv_dir, document_json_dir)
+
     # TEITOK is written below, from the NER-merged CoNLL-U -- never before the merge, when
     # the file it reads may not exist yet (or, on a resumed run, be stale).
 
@@ -647,18 +668,23 @@ def process_single_document(
     need_summary = bool(summary_csv)
 
     if need_csv or need_summary:
-        csv_rows, entities_by_page = _collect_merged_rows(doc_out_conllu, rows, doc_name)
-        if need_csv:
-            write_document_csv(csv_rows, doc_out_csv)
-            written_files.append(doc_out_csv)
-        if need_summary:
-            _write_summary_rows_from_data(doc_name, entities_by_page, summary_csv)
+        try:
+            csv_rows, entities_by_page = _collect_merged_rows(doc_out_conllu, rows, doc_name)
+            if need_csv:
+                write_document_csv(csv_rows, doc_out_csv)
+                written_files.append(doc_out_csv)
+            if need_summary:
+                _write_summary_rows_from_data(doc_name, entities_by_page, summary_csv)
+        except (OSError, UnicodeDecodeError, csv.Error) as exc:
+            # D13 (atrium-project#84): a CSV or summary rows that cannot be written fail the
+            # document. Until 2026-12 a warning, and the document counted as a success.
+            print(f"  [Error] CSV or summary of {doc_name} not written: {exc}", file=sys.stderr)
+            return False
 
-    layout = layout_source(doc_name, alto_dir, flexiconv_dir, document_json_dir)
     teitok_written = False
     if save_teitok and teitok_out_path and not teitok_out_path.exists():
         teitok_written = True
-        write_teitok_merged(
+        ok = write_teitok_merged(
             doc_out_conllu,
             teitok_out_path,
             layout,
@@ -672,6 +698,12 @@ def process_single_document(
             rows=rows,
             source_file=_page_rows.rows_source(rows_path) if rows_path else None,
         )
+        if not ok:
+            # D13: the TEITOK asked for and not written fails the document, before the record is
+            # written. Until 2026-12 the result was ignored and the document counted as done.
+            teitok_out_path.unlink(missing_ok=True)  # never leave a half-written file to resume
+            print(f"  [Error] TEITOK of {doc_name} not written", file=sys.stderr)
+            return False
 
     if teitok_written and teitok_out_path.exists():
         record_io(para_state, "output", TEITOK_DISTRIBUTION, teitok_out_path, "application/xml")
@@ -704,6 +736,8 @@ def process_single_document(
                 alto_path=str(layout) if layout else None,
                 rows=rows,
             )
+        except _doc_identity.LayoutError:
+            raise  # main() exits 5: the layout source cannot be used in full
         except Exception as exc:
             # D13 (atrium-project#84): a record that was asked for and not written fails the
             # document, and api_4_stats.sh halts the run. Until #84 a warning, and the run went on.
@@ -769,6 +803,7 @@ def process_pipeline(
     conllu_files = sorted(list(conllu_path_obj.glob("*.conllu")))
     print(f"Found {len(conllu_files)} documents to process.")
     Path(output_dir).mkdir(parents=True, exist_ok=True)
+    failed = []
 
     for conllu_file in conllu_files:
         # Same derivation as process_single_document() below — both must agree, or the
@@ -789,28 +824,39 @@ def process_pipeline(
             continue
 
         print(f"[Processing] {doc_name}...")
-        process_single_document(
-            conllu_file=conllu_file,
-            ne_dir=Path(tsv_dir) / doc_name,
-            output_dir=doc_out_dir,
-            save_conllu=save_conllu,
-            save_csv=save_csv,
-            save_teitok=save_teitok,
-            alto_dir=alto_dir,
-            teitok_out=teitok_out,
-            pages_dir=pages_dir,
-            summary_csv=summary_csv,
-            model_udpipe=model_udpipe,
-            model_nametag=model_nametag,
-            dpi=dpi,
-            alto_dpi=alto_dpi,
-            document_json_dir=document_json_dir,
-            include_lines=include_lines,
-            bbox_origin=bbox_origin,
-            flexiconv_dir=flexiconv_dir,
-            text_dir=text_dir,
-        )
+        try:
+            ok = process_single_document(
+                conllu_file=conllu_file,
+                ne_dir=Path(tsv_dir) / doc_name,
+                output_dir=doc_out_dir,
+                save_conllu=save_conllu,
+                save_csv=save_csv,
+                save_teitok=save_teitok,
+                alto_dir=alto_dir,
+                teitok_out=teitok_out,
+                pages_dir=pages_dir,
+                summary_csv=summary_csv,
+                model_udpipe=model_udpipe,
+                model_nametag=model_nametag,
+                dpi=dpi,
+                alto_dpi=alto_dpi,
+                document_json_dir=document_json_dir,
+                include_lines=include_lines,
+                bbox_origin=bbox_origin,
+                flexiconv_dir=flexiconv_dir,
+                text_dir=text_dir,
+            )
+        except _doc_identity.LayoutError as exc:
+            print(f"{_doc_identity.LAYOUT_ERROR_MARKER} {doc_name}: {exc}", file=sys.stderr)
+            ok = False
+        if not ok:
+            failed.append(doc_name)
 
+    if failed:
+        # D13 (atrium-project#84): a failed document fails the run. The return value was ignored
+        # until 2026-12, so this mode exited 0 whatever failed.
+        print(f"\n[Error] {len(failed)} document(s) failed: {', '.join(failed)}", file=sys.stderr)
+        sys.exit(1)
     print("\nPipeline Complete.")
 
 
@@ -960,30 +1006,37 @@ def main(argv=None):
                 file=sys.stderr,
             )
             sys.exit(1)
-        ok = process_single_document(
-            conllu_file=args.conllu,
-            ne_dir=args.ne_dir,
-            output_dir=args.output_dir,
-            save_conllu=save_conllu,
-            save_csv=save_csv,
-            save_teitok=save_teitok,
-            alto_dir=args.alto_dir,
-            teitok_out=args.tt_dir,
-            pages_dir=args.pages_dir,
-            summary_csv=args.summary_csv,
-            model_udpipe=args.model_udpipe or None,
-            model_nametag=args.model_nametag or None,
-            # --dpi/--alto-dpi were parsed but never passed on in this mode, so tier-2
-            # (IMAGE_DPI) scaling silently never applied to api_4_stats.sh runs.
-            dpi=args.dpi,
-            alto_dpi=args.alto_dpi,
-            document_json_dir=args.document_json_dir,
-            include_lines=args.include_lines,
-            bbox_origin=args.bbox_origin,
-            flexiconv_dir=args.flexiconv_dir or None,
-            text_dir=args.text_dir or None,
-            para_state=args.para_state,
-        )
+        try:
+            ok = process_single_document(
+                conllu_file=args.conllu,
+                ne_dir=args.ne_dir,
+                output_dir=args.output_dir,
+                save_conllu=save_conllu,
+                save_csv=save_csv,
+                save_teitok=save_teitok,
+                alto_dir=args.alto_dir,
+                teitok_out=args.tt_dir,
+                pages_dir=args.pages_dir,
+                summary_csv=args.summary_csv,
+                model_udpipe=args.model_udpipe or None,
+                model_nametag=args.model_nametag or None,
+                # --dpi/--alto-dpi were parsed but never passed on in this mode, so tier-2
+                # (IMAGE_DPI) scaling silently never applied to api_4_stats.sh runs.
+                dpi=args.dpi,
+                alto_dpi=args.alto_dpi,
+                document_json_dir=args.document_json_dir,
+                include_lines=args.include_lines,
+                bbox_origin=args.bbox_origin,
+                flexiconv_dir=args.flexiconv_dir or None,
+                text_dir=args.text_dir or None,
+                para_state=args.para_state,
+            )
+        except _doc_identity.LayoutError as exc:
+            # Exit 5, the TEITOK contract's code: the document's layout source cannot be used in
+            # full (api_4_stats.sh passes 5 on; the service answers 422 on this line).
+            doc = canonical_doc_id(Path(args.conllu))
+            print(f"{_doc_identity.LAYOUT_ERROR_MARKER} {doc}: {exc}", file=sys.stderr)
+            sys.exit(5)
         sys.exit(0 if ok else 1)
 
     # ── directory mode (standalone / legacy) ──

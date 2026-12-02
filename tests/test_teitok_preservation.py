@@ -29,6 +29,8 @@ from pathlib import Path
 import pytest
 from teitok_alto import write_teitok_merged
 
+from api_util.doc_identity import LayoutError
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
@@ -477,8 +479,10 @@ class TestPageBoundaries:
 # ═════════════════════════════════════════════════════════════════════════════
 # PAGE XML and hOCR never reach this writer: they enter through flexiconv
 # (api_flexiconv.sh), which writes its own TEITOK. What must hold is (a) that the writer
-# does not pretend to read them, and (b) that flexiconv's TEITOK uses the same coordinate
-# convention as this writer's default, so both kinds of file overlay the same page image.
+# does not pretend to read them -- it refuses them (a LayoutError; until 2026-12 it wrote the
+# TEITOK without their layout, with a warning) -- and (b) that flexiconv's TEITOK uses the
+# same coordinate convention as this writer's default, so both kinds of file overlay the same
+# page image.
 _FLEXICONV_FIXTURES = Path(__file__).parent / "fixtures" / "teitok" / "flexiconv"
 
 
@@ -489,11 +493,9 @@ class TestNonAltoLayoutFormats:
         page_file.write_text(_PAGE_XML, encoding="utf-8")
         out = Path(tmp_path) / "test.teitok.xml"
 
-        assert write_teitok_merged(str(conllu_file), str(out), alto_path=str(page_file))
-        root = ET.parse(str(out)).getroot()
-        assert _tok_texts(root) == ["Test"]
-        assert next(root.iter("tok")).get("bbox") is None
-        assert root.find("facsimile") is None
+        with pytest.raises(LayoutError, match="is not ALTO"):
+            write_teitok_merged(str(conllu_file), str(out), alto_path=str(page_file))
+        assert not out.exists()
 
     def test_hocr_is_not_read_as_alto(self, tmp_path):
         conllu_file = _write_conllu(tmp_path, _ALTO_CONLLU, "test.conllu")
@@ -501,8 +503,9 @@ class TestNonAltoLayoutFormats:
         hocr_file.write_text(_HOCR_HTML, encoding="utf-8")
         out = Path(tmp_path) / "test.teitok.xml"
 
-        assert write_teitok_merged(str(conllu_file), str(out), alto_path=str(hocr_file))
-        assert next(ET.parse(str(out)).getroot().iter("tok")).get("bbox") is None
+        with pytest.raises(LayoutError, match="is not ALTO"):
+            write_teitok_merged(str(conllu_file), str(out), alto_path=str(hocr_file))
+        assert not out.exists()
 
     def test_flexiconv_page_xml_bboxes_are_page_origin_pixels(self):
         """flexiconv's PAGE XML import keeps the PAGE Coords as they are: word 1 of the

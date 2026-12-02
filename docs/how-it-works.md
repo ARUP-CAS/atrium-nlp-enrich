@@ -51,7 +51,8 @@ When the script meets an `.xlsx` file, it goes through every sheet and extracts 
 
 Stage 2 sends the text to the [UDPipe 2 API](https://lindat.mff.cuni.cz/services/udpipe/api-reference.php). Large
 documents are split into chunks (900 words by default) by [chunk.py](../api_util/chunk.py) to respect the API's
-limits. The answers are merged back into one valid CoNLL-U file per document. Each CoNLL-U file gets its
+limits. The answers are merged back into one valid CoNLL-U file per document. A chunk that UDPipe answers empty fails
+the document: its text would be missing from the CoNLL-U. Each CoNLL-U file gets its
 `<doc_id>.rows.tsv` copied next to it. The text and its page provenance then stay together on resumed runs and in
 containers, where `TEMP/` is not kept.
 
@@ -235,7 +236,8 @@ write relative boxes in IIIF's region syntax, `bbox="pct:x,y,w,h"` (percentages 
 `--option bbox=pct`, on flexiconv's `main` after v0.3.12; [ufal/flexiconv#1](https://github.com/ufal/flexiconv/issues/1)).
 The readers here accept them: the core gate passes them, the layout reader turns them into pixels by the page's
 size (`pb@bbox` or `surface@bbox`, which flexiconv writes beside them), and the rescale tools leave them as they
-are. `api_flexiconv.sh` does not ask for them.
+are. A relative box on a page whose size the file does not give cannot be placed, and the document fails
+(exit code `5`). `api_flexiconv.sh` does not ask for them.
 
 ### What the writer keeps of the ALTO hierarchy
 
@@ -277,6 +279,7 @@ OntoNotes model (`<name type="PER" onto="PERSON">`), `@cnec` for the Czech CNEC 
 Tokens are matched to ALTO strings by sequence matching on their text, which tolerates the minor character
 variations that broke the older greedy matching. Alignment statistics (matched vs. total tokens) are printed to the
 console per document. Below 90 % a warning asks whether text and layout come from the same document version (e.g.
-ocr-postprocess's text with a flexiconv layout). A token that aligned to a page out of reading order loses its box
-(the longest in-order run of aligned pages is kept). What can still go wrong with a valid file:
-[Pitfalls](reference/teitok.md#pitfalls).
+ocr-postprocess's text with a flexiconv layout). A token that aligns to a page out of reading order would lose its
+box, which belongs to another page: the document fails instead (exit code `5`), as it does when its layout source
+cannot be read in full. The TEITOK is never written with less layout than its source has. What can still go wrong
+with a valid file: [Pitfalls](reference/teitok.md#pitfalls).

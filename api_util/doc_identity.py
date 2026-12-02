@@ -12,9 +12,11 @@ originals into ``DOC_LINE_CATEG/<doc>.csv`` -- through ``find_converted()``:
    (``report.v2.teitok.xml`` serves ``report``: flexiconv names its output after the file
    stem, the manifest and alto-postprocess after ``canonical_doc_id``);
 3. else nothing. Two files that both map to the id (``report.txt.teitok.xml`` and
-   ``report.md.teitok.xml``, flexiconv's names for same-stem siblings) are *ambiguous*: no
-   layout is attached and a warning says so. Before, the first one in sort order was used
-   silently.
+   ``report.md.teitok.xml``, flexiconv's names for same-stem siblings) are *ambiguous*: stage 1
+   annotates neither as the table's layout, and stage 4 fails the table document
+   (``LayoutError``, exit 5) rather than write its TEITOK without a layout. Before, the first
+   one in sort order was used silently, and until 2026-12 the document got no layout, with a
+   warning.
 
 Stage 1 (``build_manifest_row.py --doc-id-only --table-ids ... --flexiconv-dir ...``) and
 stage 4 (``summarize_nt_udp.layout_source``) both use these functions, so a converted file
@@ -33,6 +35,17 @@ if str(_project_root) not in sys.path:
 from atrium_document import canonical_doc_id  # noqa: E402
 
 CONVERTED_SUFFIX = ".teitok.xml"
+
+#: The line stage 4 (``summarize_nt_udp.py``) starts its message with before it exits 5 for a
+#: ``LayoutError``; the service looks for it to answer 422, not the output contract's 500.
+LAYOUT_ERROR_MARKER = "[layout] NOT USABLE"
+
+
+class LayoutError(ValueError):
+    """A document's layout source cannot be used in full: an ALTO, converted TEITOK or record that
+    cannot be read, an ambiguous converted file, boxes that cannot be placed. Stage 4 fails the
+    document with exit 5 rather than write TEITOK with less layout than its source has (D13,
+    atrium-project#84); until 2026-12 it warned and wrote the TEITOK without that layout."""
 
 
 def converted_doc_id(path) -> str:
@@ -98,12 +111,21 @@ def layout_source(doc_name, alto_dir=None, flexiconv_dir=None, record_dir=None):
     flexiconv file by ``find_converted()``, else its ATRIUM record
     ``{record_dir}/{doc}.document.json`` when that has page geometry -- a born-digital PDF's
     canvases and line boxes (``record_layout.py``, issue #42). The same file then serves the
-    writer (``teitok_layout.py``, ``record_layout.py``) and the document hook."""
+    writer (``teitok_layout.py``, ``record_layout.py``) and the document hook. Raises
+    ``LayoutError`` when two converted files claim the document (rule 3)."""
     if alto_dir:
         alto = Path(alto_dir) / f"{doc_name}.alto.xml"
         if alto.exists():
             return alto
-    converted = find_converted(doc_name, flexiconv_dir)
+    converted = find_converted(doc_name, flexiconv_dir, warn=False)
+    if converted is None and doc_name and flexiconv_dir and Path(flexiconv_dir).is_dir():
+        candidates = _candidates(doc_name, Path(flexiconv_dir))
+        if len(candidates) > 1:
+            names = ", ".join(p.name for p in candidates)
+            raise LayoutError(
+                f"{doc_name}: ambiguous converted layout ({names}). Rename one, or name the "
+                f"table after the file it belongs to."
+            )
     if converted is not None or not record_dir:
         return converted
     from api_util.record_layout import RECORD_SUFFIX, record_has_geometry

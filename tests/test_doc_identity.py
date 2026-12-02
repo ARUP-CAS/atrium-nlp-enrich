@@ -13,7 +13,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from api_util.doc_identity import (
+    LayoutError,
     claimed_by,
     converted_doc_id,
     find_converted,
@@ -62,6 +65,19 @@ def test_layout_source_prefers_alto(tmp_path):
     assert layout_source("doc", alto_dir, flex_dir) == flex_dir / "doc.teitok.xml"
     (alto_dir / "doc.alto.xml").write_text("<alto/>", encoding="utf-8")
     assert layout_source("doc", alto_dir, flex_dir) == alto_dir / "doc.alto.xml"
+
+
+def test_stage_4_refuses_an_ambiguous_converted_layout(tmp_path):
+    """D13 (atrium-project#84): two converted files claim the table document, so its TEITOK would
+    be written without a layout. Until 2026-12 a warning, and no layout."""
+    for name in ("report.txt.teitok.xml", "report.md.teitok.xml"):
+        (tmp_path / name).write_text("<TEI/>", encoding="utf-8")
+    with pytest.raises(LayoutError, match=r"report: ambiguous converted layout \(report\.md"):
+        layout_source("report", None, tmp_path)
+    # each converted file is still its own document's layout, and an ALTO file still comes first
+    assert layout_source("report.txt", None, tmp_path) == tmp_path / "report.txt.teitok.xml"
+    (tmp_path / "report.alto.xml").write_text("<alto/>", encoding="utf-8")
+    assert layout_source("report", tmp_path, tmp_path) == tmp_path / "report.alto.xml"
 
 
 def _manifest(tmp_path, converted):

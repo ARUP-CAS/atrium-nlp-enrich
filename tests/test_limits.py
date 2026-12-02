@@ -339,7 +339,11 @@ def test_the_envelope_carries_the_runs_limits_applied(monkeypatch):
         document_json_out=None,
     )
     assert api._build_envelope(result)["limits_applied"] == [note]
+    # A run that left no merged record fails the call (D13); until 2026-12 it answered 200 with
+    # `paradata: null` and `limits_applied: []`.
     monkeypatch.setattr(
         enr.PipelineManager, "collect_merged_paradata", staticmethod(lambda _r: None)
     )
-    assert api._build_envelope(result)["limits_applied"] == []
+    with pytest.raises(enr.PipelineError) as refused:
+        api._build_envelope(result)
+    assert refused.value.http_status == 500

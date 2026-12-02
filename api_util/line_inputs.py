@@ -29,6 +29,9 @@ file's document order, since its keys never decrease along the document.
 ``skip_categories`` drops the rows of a table whose ``categ`` is one of them: the opt-in
 ``SKIP_UNTRUSTWORTHY_LINES`` (``atrium_vocab.UNTRUSTWORTHY_LINE_CATEGORIES``), off by default.
 A record sent as the text is filtered always (``api_util/record_layout.text_lines``).
+
+A CSV, text or TEITOK file whose bytes are not UTF-8 is refused (``ValueError``): replacing them
+would change the text without a word (D13, atrium-project#84). Until 2026-12 they became U+FFFD.
 """
 
 from __future__ import annotations
@@ -193,8 +196,18 @@ def _table_rows(records: Iterable[Dict[str, Any]], skip: frozenset) -> List[Entr
     return rows
 
 
+def _decode(data: bytes) -> str:
+    """The text of an input: UTF-8, a byte-order mark allowed. Other bytes refuse the file."""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"The input is not UTF-8 text (byte {exc.start}: {exc.reason}); save it as UTF-8."
+        ) from exc
+
+
 def read_csv(data: bytes, skip_categories: Iterable[str] = ()) -> List[Entry]:
-    text = data.decode("utf-8-sig", errors="replace")
+    text = _decode(data)
     reader = csv.DictReader(io.StringIO(text))
     if "text" not in [str(n or "").strip() for n in (reader.fieldnames or [])]:
         raise ValueError("CSV input must contain a 'text' column.")
@@ -223,7 +236,7 @@ def read_xlsx(data: bytes, skip_categories: Iterable[str] = ()) -> List[Entry]:
 
 def read_txt(data: bytes) -> List[Entry]:
     """One row per line with text; a form feed starts the next page."""
-    text = data.decode("utf-8-sig", errors="replace")
+    text = _decode(data)
     rows = []
     for page, part in enumerate(text.split("\f"), start=1):
         for line, raw in enumerate(part.splitlines(), start=1):
@@ -238,7 +251,7 @@ def read_teitok(data: bytes, path: Optional[Path] = None) -> List[Entry]:
     breaks the TEITOK core rules (duplicate ids, dangling references), with the diagnostics."""
     from api_util.teitok_read import read_teitok_rows
 
-    text = data.decode("utf-8-sig", errors="replace")
+    text = _decode(data)
     try:
         from api_util.validate_teitok_xml import LxmlMissing, validate_xml_text
 

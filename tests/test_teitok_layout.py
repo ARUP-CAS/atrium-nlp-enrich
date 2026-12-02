@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from api_util import teitok_alto
+from api_util.doc_identity import LayoutError
 from api_util.page_boxes import is_relative_bbox, parse_bbox
 from api_util.teitok_layout import is_teitok, parse_teitok_layout, source_name
 from api_util.teitok_read import parse_teitok, read_teitok_rows
@@ -165,12 +166,13 @@ def test_writer_dispatches_tei_roots_to_the_layout_reader():
     assert teitok_alto._parse_alto(str(path)) == parse_teitok_layout(path)
 
 
-def test_unreadable_file_gives_an_empty_layout(tmp_path, capsys):
+def test_an_unreadable_file_is_refused(tmp_path):
+    """D13 (atrium-project#84): no TEITOK without the layout its source has. Until 2026-12 the
+    file gave an empty layout, with a warning, and the TEITOK was written without one."""
     bad = tmp_path / "bad.teitok.xml"
     bad.write_text("<TEI><text>", encoding="utf-8")
-    strings, pages, graphics, blocks, meta = parse_teitok_layout(bad)
-    assert (strings, pages, graphics, blocks) == ([], [], [], {})
-    assert "Failed to parse TEITOK layout" in capsys.readouterr().err
+    with pytest.raises(LayoutError, match="Failed to parse TEITOK layout"):
+        parse_teitok_layout(bad)
 
 
 def test_helpers(tmp_path):
@@ -216,13 +218,14 @@ def test_relative_boxes_become_pixels_by_their_page_size(tmp_path):
     assert [(p["width"], p["height"]) for p in pages] == [("1000", "1500"), ("2000", "1000")]
 
 
-def test_a_relative_box_on_a_page_of_unknown_size_is_dropped_with_a_warning(tmp_path, capsys):
+def test_a_relative_box_on_a_page_of_unknown_size_is_refused(tmp_path):
+    """It cannot be placed: the file is refused rather than read without that box (D13). Until
+    2026-12 the box was dropped with a warning."""
     doc = tmp_path / "d.teitok.xml"
     doc.write_text(
         "<TEI><text><body><pb n='1'/><p><tok bbox='pct:10,10,5,5'>a</tok> "
         "<tok bbox='10 10 20 20'>b</tok></p></body></text></TEI>",
         encoding="utf-8",
     )
-    strings, *_ = parse_teitok_layout(doc)
-    assert [(s["content"], s["left"]) for s in strings] == [("a", None), ("b", 10)]
-    assert "1 relative (pct:) boxes" in capsys.readouterr().err
+    with pytest.raises(LayoutError, match=r"1 relative \(pct:\) boxes"):
+        parse_teitok_layout(doc)

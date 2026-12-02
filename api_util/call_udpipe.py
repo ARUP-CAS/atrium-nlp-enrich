@@ -3,9 +3,10 @@
 call_udpipe.py  –  Send pre-chunked text files to the UDPipe 2 API,
 automatically retry on network failures, and write a single merged CoNLL-U file.
 
-Exit codes (``api_util/lindat_errors.py``, atrium-nlp-enrich#41): 0 written; 1 nothing to send or
-every chunk answered empty; 6 UDPipe did not answer after the retries; 7 every attempt timed out;
-8 UDPipe refused the request (a 4xx). For 6, 7 and 8 the first line on stderr names the cause.
+Exit codes (``api_util/lindat_errors.py``, atrium-nlp-enrich#41): 0 written; 1 nothing to send, or
+a chunk with text answered empty (the document is not written: the merge would leave its text out);
+6 UDPipe did not answer after the retries; 7 every attempt timed out; 8 UDPipe refused the request
+(a 4xx). For 6, 7 and 8 the first line on stderr names the cause.
 """
 
 from __future__ import annotations
@@ -97,10 +98,8 @@ def process_chunk(
     response = session.post(url, data=data, timeout=timeout)
     response.raise_for_status()
 
-    result = response.json().get("result", "")
-    if not result:
-        print("  [WARN] UDPipe returned empty result for chunk.", file=sys.stderr)
-    return result
+    # "" when UDPipe answered nothing: main() fails the document then (D13, atrium-project#84).
+    return response.json().get("result", "")
 
 
 def merge_conllu_chunks(chunks: list[str]) -> str:
@@ -188,8 +187,6 @@ def main():
         try:
             print(f"  [UDPipe] Processing chunk {idx + 1}/{len(chunk_files)}...")
             result = process_chunk(session, text, args.model, args.timeout, args.url)
-            if result:
-                processed_chunks.append(result)
         except requests.exceptions.RequestException as e:
             # The cause first, as one line the service puts at the start of its error (#41).
             print(
@@ -198,9 +195,20 @@ def main():
             )
             print(f"[CRITICAL] UDPipe API failed permanently on chunk {idx + 1}.", file=sys.stderr)
             sys.exit(lindat_errors.classify(e))
+        if not result:
+            # D13 (atrium-project#84): a chunk with text that UDPipe answered empty would leave that
+            # text out of the merged CoNLL-U. The document fails; nothing is written for it. Until
+            # 2026-12 the chunk was skipped with a warning, and only an all-empty run failed.
+            print(
+                f"[Error] UDPipe returned nothing for chunk {idx + 1}/{len(chunk_files)} of "
+                f"{args.chunk_dir}; the document is not written.",
+                file=sys.stderr,
+            )
+            sys.exit(lindat_errors.EXIT_EMPTY)
+        processed_chunks.append(result)
 
     if not processed_chunks:
-        print("[Error] All UDPipe chunks returned empty.", file=sys.stderr)
+        print(f"[Error] The chunks in {args.chunk_dir} have no text to send.", file=sys.stderr)
         sys.exit(lindat_errors.EXIT_EMPTY)
 
     merged_conllu = merge_conllu_chunks(processed_chunks)

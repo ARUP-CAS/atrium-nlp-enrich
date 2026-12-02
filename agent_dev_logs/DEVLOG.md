@@ -1272,3 +1272,33 @@ Documentation only; no code, test or configuration change.
 * **Checks:** the suite (`-m "not slow" --cov`) 1095 passed, 17 skipped, coverage 83.60 % (floor 70);
   `check_version.py --tag v2.0.1-beta --require-tag` OK; the hub's `workflow_lint.py` OK.
 * **Not pushed.**
+
+## 2026-12-02 — v2.0.1-beta, round 5: fail-fast all through, TEITOK tools' provenance
+
+* **The 2.1.0 work folded into v2.0.1-beta** (decided 12-01): the D13 sweep's nlp-enrich findings (1, 10–17, 19, 28,
+  29, 31), #67 R2 and the run-summary name. Implemented by a delegated agent, reviewed here.
+* **Fail-fast:** an empty UDPipe chunk, an unwritable TEITOK, NameTag tags that do not match the words one to one,
+  and errors in the per-document or summary tables fail the document; nothing is written for it. A layout that
+  cannot be carried in full fails with exit 5 (`doc_identity.LayoutError`); the service answers 422 on the
+  `[layout] NOT USABLE` line, a plain exit 5 stays 500. Non-UTF-8 uploads are refused (422). The batch
+  `--document-json-out` refuses several inputs without a doc_id (exit 2); merged paradata that cannot be written
+  exit 1 (`[paradata] NOT WRITTEN`, the service 500); an unreadable record answers 500. A resumed `api_4_stats.sh`
+  rebuilds the skipped documents' summary rows; `api_2_udp.sh` logs its resume skips. flexiconv: no text → exit 1,
+  no settings → exit 2, failures recorded as failed; the project stage exits 2 on a TEITOK it did not write.
+* **#67 R2:** the ZIP answer carries `paradata/<doc_id>.create-action.json`; `/rescale` and `/project_record`
+  answer with `paradata` and `limits_applied`; `fix_teitok_bboxes.py` writes `<doc_id>.create-action.json`
+  (`service/rescale.transform_action`, shared: the script cannot import the FastAPI app). Changed here after review:
+  no `trimmed` `page_extent` note on a success; atrium_limits records only `sampled` and `split`, so clamped
+  coordinates stay counted in `clamped` and the TEITOK `<change>`, and `limits_applied` is empty.
+* **Run summaries:** `<run_id>-<8 hex>_nlp-enrich_pipeline-run.json`, written under a temporary name and renamed
+  from the record's own `run_id` and `run_uuid` (canonical `merge_run_paradata` untouched).
+* **CI:** `max-skips: 17` in `docker.yml` and `release.yml`; `security.yml` lost its dead `release:` trigger.
+* **Open (for #84 and later):** no non-failing paradata effect exists for clamped box geometry; the TEITOK writer
+  still clamps its own out-of-page coordinates with a warning; tokens still only warn below 90 % alignment.
+* **Checks:** the suite 1136 passed, 17 skipped, coverage 84.40 % (floor 70); ruff clean; `service/openapi.json`
+  re-exported (additive: `paradata` and `limits_applied` on `RescaleResponse` and `ProjectRecordResponse`).
+* **Not pushed.**
+
+* `date-released` is 2026-12-03, the planned tag day (was 2026-12-02).
+* `docs/reference/outputs.md` says the samples come from release 2.0.0-beta, with the run summary under that
+  release's name (the hub's release-docs checklist).

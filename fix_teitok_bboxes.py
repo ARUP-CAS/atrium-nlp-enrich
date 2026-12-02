@@ -16,19 +16,29 @@ page it is on -- a shift that would push a coordinate below 0 or past the page e
 clamped and counted instead of producing a box the stage-4 gate rejects. A ``<change
 type="rescaled">`` in ``<revisionDesc>`` records what was done.
 
+Next to each file it rewrites, ``<doc_id>.create-action.json`` is the run's provenance, the same
+CreateAction ``POST /rescale`` answers with (``service/rescale.transform_action``): the file read
+and written, each by SHA-512 (``atr/teitok-xml``), and the shift and scale as its settings. Coordinates
+clamped to their page are box geometry, not text: they are counted on stdout and in the ``<change>``.
+
 Exit codes: 0 every file rewritten · 1 at least one file failed or the path is missing.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from api_util.bbox_scale import dpi_scale, fix_name_close_tags, scale_bbox_coords
 from api_util.page_boxes import add_change, clamp_box, rewrite_page_boxes, set_surface_sizes
+from atrium_document import canonical_doc_id
+from service.rescale import TEITOK_DISTRIBUTION, transform_action
 
 
 def process_teitok_file(file_path, args, sx, sy):
-    """Rewrite one file in place. Returns the number of bbox values rewritten."""
+    """Rewrite one file in place, and write its CreateAction next to it. Returns the number of
+    bbox values rewritten."""
+    read = Path(file_path).read_bytes()
     with open(file_path, "r", encoding="utf-8") as f:
         xml_text = f.read()
 
@@ -59,6 +69,15 @@ def process_teitok_file(file_path, args, sx, sy):
 
     with open(file_path, "w", encoding="utf-8") as f:
         f.write(xml_text)
+
+    action = transform_action(
+        "fix_teitok_bboxes",
+        {"dx": args.dx, "dy": args.dy, "sx": sx, "sy": sy},
+        [(TEITOK_DISTRIBUTION, read, "application/xml")],
+        Path(file_path).read_bytes(),
+    )
+    paradata = Path(file_path).with_name(f"{canonical_doc_id(file_path)}.create-action.json")
+    paradata.write_text(json.dumps(action, ensure_ascii=False, indent=2), encoding="utf-8")
 
     repaired = f", {name_repairs} </n> close tag(s) repaired" if name_repairs else ""
     clamp_note = f", {clamped} coordinate(s) clamped to the page" if clamped else ""

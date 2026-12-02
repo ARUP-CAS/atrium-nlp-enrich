@@ -47,3 +47,35 @@ def test_manifest_generation_direct(tmp_path: Path):
     assert manifest.exists()
     assert "CTX000000001" in manifest.read_text(encoding="utf-8")
     assert list((tmp_path / "out" / "paradata").glob("*_nlp-enrich*.json"))
+
+
+def test_a_converted_document_without_text_fails_the_manifest_stage(tmp_path: Path):
+    """D13 (atrium-project#84): with FLEXICONV_ANNOTATE (--with-flexiconv) a converted document
+    that has no text fails the stage with exit 1, as a table input does, recorded as failed.
+    Until 2026-12 it was left out of the manifest with a warning and the stage exited 0."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    repo = Path(__file__).resolve().parent.parent
+    cfg = _derive_config(tmp_path, "teitok")  # FLEXICONV_ANNOTATE=true, layout/flexiconv
+    (tmp_path / "layout" / "flexiconv" / "empty.teitok.xml").write_text(
+        "<TEI><teiHeader/><text><body><p/></body></text></TEI>", encoding="utf-8"
+    )
+    env = dict(os.environ, ATRIUM_CONFIG=str(cfg))
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    run = subprocess.run(
+        ["bash", str(repo / "api_1_manifest.sh")],
+        capture_output=True, text=True, cwd=repo, env=env, timeout=120,
+    )  # fmt: skip
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "empty.teitok.xml: no text to annotate" in run.stderr
+    manifest = (tmp_path / "out" / "manifest.tsv").read_text(encoding="utf-8")
+    assert "empty" not in manifest
+    (record,) = [
+        json.loads(p.read_text(encoding="utf-8"))
+        for p in (tmp_path / "out" / "paradata").glob("*.json")
+    ]
+    assert record["action_status"] == "failed"
+    assert record["error"] == "no text in the converted document empty.teitok.xml"

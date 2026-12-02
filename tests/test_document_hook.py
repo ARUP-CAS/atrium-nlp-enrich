@@ -173,9 +173,27 @@ def test_document_hook_skips_plain_spans(mock_parse, mock_group, mock_document_r
 
 
 @patch("api_util.document_hook.parse_and_align_conllu")
+def test_a_conllu_that_cannot_be_read_writes_no_record(mock_parse, mock_document_record):
+    """D13 (atrium-project#84): parse_and_align_conllu() returns None when the CoNLL-U cannot be
+    read. The hook wrote a record without entities then, as if the document had no names."""
+    mock_record_class, _ = mock_document_record
+    mock_parse.return_value = None
+
+    with pytest.raises(RuntimeError, match="could not be read"):
+        run_document_hook(
+            doc_id="CTX000000004",
+            teitok_path="",
+            conllu_path="missing.conllu",
+            baseline_json=None,
+            out_json="out.document.json",
+        )
+    mock_record_class.open.assert_not_called()
+
+
+@patch("api_util.document_hook.parse_and_align_conllu")
 def test_document_hook_omits_lines_by_default(mock_parse, mock_document_record):
     mock_record_class, mock_doc_instance = mock_document_record
-    mock_parse.return_value = None  # e.g. unreadable CoNLL-U — degrade gracefully
+    mock_parse.return_value = {"sentences": []}
 
     run_document_hook(
         doc_id="CTX000000004",

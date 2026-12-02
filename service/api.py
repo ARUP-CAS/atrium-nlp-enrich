@@ -70,7 +70,7 @@ from .enrichment import (
     sanitize_doc_id,
 )
 from .jobs import Job, _jobs, create_job
-from .rescale import RescaleError, RescaleTooLarge, rescale_teitok
+from .rescale import RescaleError, RescaleTooLarge, rescale_teitok, transform_action
 
 # isort: split
 # The repo root is on sys.path from here on (service/enrichment.py puts it there, for the
@@ -170,8 +170,9 @@ class EnrichResponse(BaseModel):
             "The call's provenance: its Process Run Crate `CreateAction` (paradata 3.0, atrium-project#84), "
             "built from the pipeline run's merged paradata record. `object`: what was sent (`original`) and "
             "the record version read; `result`: the record written (`atrium/document-json`, with the blocks "
-            "and fields written) and the TEITOK (`atr/teitok-xml`), each by SHA-512. Null only when the run "
-            "left no paradata."
+            "and fields written) and the TEITOK (`atr/teitok-xml`), each by SHA-512. A run that left no "
+            "paradata fails the call (500); `format=zip` carries the same action as "
+            "`paradata/<doc_id>.create-action.json`."
         )
     )
     limits_applied: List[LimitNote] = Field(
@@ -248,6 +249,18 @@ class RescaleResponse(BaseModel):
         description="The TEITOK XSD verdict; null when it could not be checked."
     )
     schema_errors: List[str]
+    paradata: CreateAction = Field(
+        description=(
+            "The call's provenance: its Process Run Crate `CreateAction` (paradata 3.0). `object`: the TEITOK "
+            "sent (`atr/teitok-xml`); `result`: the rescaled TEITOK; each by SHA-512."
+        )
+    )
+    limits_applied: List[LimitNote] = Field(
+        description=(
+            "Always empty: a rescale applies no content limit. Coordinates moved onto their page are box "
+            "geometry, not text; they are counted in `clamped` and in the TEITOK's `<change>`."
+        )
+    )
 
 
 class ProjectRecordResponse(BaseModel):
@@ -268,6 +281,16 @@ class ProjectRecordResponse(BaseModel):
         description="The TEITOK XSD verdict; null when it could not be checked."
     )
     schema_errors: List[str]
+    paradata: CreateAction = Field(
+        description=(
+            "The call's provenance: its Process Run Crate `CreateAction` (paradata 3.0). `object`: the TEITOK "
+            "(`atr/teitok-xml`) and the record (`atrium/document-json`) sent; `result`: the projected TEITOK; "
+            "each by SHA-512."
+        )
+    )
+    limits_applied: List[LimitNote] = Field(
+        description="Always empty: nothing is sampled or split."
+    )
 
 
 class JobAccepted(BaseModel):
@@ -641,9 +664,24 @@ def _run_pipeline_sync(
     )
 
 
+def _merged_paradata(result) -> Dict[str, Any]:
+    """The run's merged paradata record, which every answer's CreateAction is built from. A run
+    that left none fails the call with 500 (D13, atrium-project#84): until 2026-12 it answered 200
+    with `paradata: null` and `limits_applied: []`."""
+    merged = PipelineManager.collect_merged_paradata(result)
+    if merged is None:
+        raise PipelineError(
+            "The run left no merged paradata, so the call has no provenance to answer with: a "
+            "deployment defect, not the input.",
+            http_status=500,
+            returncode=0,
+        )
+    return merged
+
+
 def _build_envelope(result, sent=()) -> Dict[str, Any]:
     teitok_xml = PipelineManager.collect_teitok(result)
-    merged = PipelineManager.collect_merged_paradata(result)
+    merged = _merged_paradata(result)
     record = (
         PipelineManager.collect_document_json(result)
         if result.document_json_out is not None
@@ -658,7 +696,7 @@ def _build_envelope(result, sent=()) -> Dict[str, Any]:
         "paradata": _run_action(merged, teitok_xml, sent) if merged else None,
         # The sampling and splitting this result rests on (atrium-project#53, #84 D13): the
         # stages record them in their paradata, the run's merged record carries them.
-        "limits_applied": list((merged or {}).get("limits") or []),
+        "limits_applied": list(merged.get("limits") or []),
         # issue #38, F: where the pages and boxes came from, and the contract verdict the
         # stage-4 gate reached (a run that failed it never gets here: exit 5 -> 500)
         "layout_source": result.layout_source,
@@ -764,10 +802,18 @@ async def _run_enrichment(
 
     try:
         if fmt == "zip":
-            zip_path = PipelineManager.zip_workspace_output(result)
+            # The archive carries the call's CreateAction, as the JSON answer's `paradata` does.
+            action = _run_action(
+                _merged_paradata(result), PipelineManager.collect_teitok(result), sent
+            )
+            zip_path = PipelineManager.zip_workspace_output(result, action)
             return zip_path, "zip", result
         envelope = _build_envelope(result, sent)
         return envelope, "json", result
+    except PipelineError as exc:
+        # A run that succeeded and left no provenance, or a record it cannot read (D13)
+        PipelineManager.cleanup(result)
+        raise AtriumHTTPError(exc.http_status, str(exc), reason=exc.reason) from exc
     except Exception:
         PipelineManager.cleanup(result)
         raise
@@ -1140,8 +1186,10 @@ async def rescale(
     repairs the malformed ``<name>…</n>`` named-entity closings to ``</name>``
     (set ``fix_names=false`` to disable). ``format=json`` (default) returns the
     rewritten XML plus scale metadata (``pages``: source and target size of
-    every page; ``clamped``: coordinates moved onto the page); ``format=xml``
-    streams the rescaled ``.teitok.xml`` file.
+    every page; ``clamped``: coordinates moved onto the page), the call's
+    ``paradata`` (its CreateAction) and ``limits_applied`` (empty: no content
+    limit applies); ``format=xml`` streams the rescaled
+    ``.teitok.xml`` file.
     """
     if scale is not None:
         if width is not None or height is not None:
@@ -1197,6 +1245,16 @@ async def rescale(
             media_type="application/xml",
             headers={"Content-Disposition": f'attachment; filename="{doc_id}.rescaled.teitok.xml"'},
         )
+    # The call's CreateAction, as every JSON success carries one. Clamped coordinates are box
+    # geometry, not text: counted in `clamped`, never a limit (a recorded limit samples or splits).
+    result["limits_applied"] = []
+    result["paradata"] = transform_action(
+        "rescale",
+        {"width": width, "height": height, "scale": scale, "fix_names": fix_names},
+        [(TEITOK_DISTRIBUTION, data, "application/xml")],
+        result["teitok_xml"],
+        result["limits_applied"],
+    )
     return JSONResponse(result)
 
 
@@ -1234,7 +1292,7 @@ async def project_record(
     an earlier projection. Refused (422) when the TEITOK is not the record's document (its
     ``<title>`` is neither ``doc_id`` nor the id of ``source.filename``), not this writer's
     ``teitok-2`` output, or not valid. Off AMČR's production chain, whose stored TEITOK keeps
-    linguistics and layout only.
+    linguistics and layout only. ``format=json`` carries the call's ``paradata`` (its CreateAction).
     """
     data = await read_upload_bounded(file, MAX_UPLOAD.get(), "Upload")
     try:
@@ -1262,6 +1320,10 @@ async def project_record(
             headers={"Content-Disposition": f'attachment; filename="{doc_id}.teitok.xml"'},
         )
     valid, errors = _schema_verdict(out)
+    sent = [
+        (TEITOK_DISTRIBUTION, data, "application/xml"),
+        (RECORD_DISTRIBUTION, record_bytes, "application/json"),
+    ]
     return JSONResponse(
         {
             "doc_id": record.get("doc_id"),
@@ -1269,6 +1331,8 @@ async def project_record(
             "report": report,
             "schema_valid": valid,
             "schema_errors": errors,
+            "paradata": transform_action("project_record", {}, sent, out),
+            "limits_applied": [],
         }
     )
 

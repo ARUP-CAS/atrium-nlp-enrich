@@ -44,6 +44,11 @@ flexiconv, teitok-tools, xmltokenizer). ``appInfo`` stamps it as ``teitok-2``, a
   ``api_util/record_layout.py``: its ``pages[].canvas`` size the ``<surface>``s, its
   ``lines[].bbox`` box the ``<lb>``s, and the token boxes are apportioned from the line boxes
   (the header says so).
+* **A layout that cannot be used in full fails** (``doc_identity.LayoutError``; stage 4 exits 5):
+  an ALTO that cannot be read, a file that is not ALTO, a converted TEITOK or record that cannot
+  be read, relative boxes on a page of unknown size, and tokens aligned to a page out of reading
+  order (their boxes belong to another page). The TEITOK is never written with less layout than
+  its source has (D13, atrium-project#84); until 2026-12 each was a warning.
 """
 
 import bisect
@@ -60,6 +65,7 @@ from xml.sax.saxutils import escape
 
 from api_util import page_rows as _page_rows
 from api_util.bbox_scale import dpi_scale, scale_bbox_coords
+from api_util.doc_identity import LayoutError
 from api_util.ner_types import CNEC_TO_CONLL, TAGSET_ATTRIBUTE, coarse_type, tagset
 from atrium_document import canonical_doc_id
 
@@ -408,12 +414,10 @@ def _parse_alto(alto_path):
         if root.tag.split("}")[-1].lower() != "alto":
             # PAGE XML / hOCR share element names (Page, TextLine) but not ALTO's
             # attributes; they enter the pipeline through flexiconv (api_flexiconv.sh).
-            print(
-                f"  [Warn] {alto_path} is not ALTO (root <{root.tag.split('}')[-1]}>); "
-                "ignoring it -- convert PAGE XML / hOCR with api_flexiconv.sh",
-                file=sys.stderr,
+            raise LayoutError(
+                f"{alto_path} is not ALTO (root <{root.tag.split('}')[-1]}>): convert PAGE XML "
+                "or hOCR with api_flexiconv.sh"
             )
-            return alto_strings, alto_pages, alto_graphics, alto_blocks, alto_meta
 
         def _tag(local):
             return f"{{{ns_uri}}}{local}" if ns_uri else local
@@ -527,8 +531,12 @@ def _parse_alto(alto_path):
                             "page_idx": page_idx,
                         }
                     )
+    except LayoutError:
+        raise
     except Exception as exc:
-        print(f"  [Warn] Failed to parse ALTO {alto_path}: {exc}", file=sys.stderr)
+        # The pages and strings read so far are part of the layout only: no TEITOK is written
+        # from them (D13). Until 2026-12 a warning, and the partial layout was used.
+        raise LayoutError(f"Failed to parse ALTO {alto_path}: {exc}") from exc
     return alto_strings, alto_pages, alto_graphics, alto_blocks, alto_meta
 
 
@@ -867,6 +875,9 @@ def parse_and_align_conllu(
     ``_resolve_pages``); a document without a layout source takes lines and pages from the
     rows (words carry it as ``_page_idx``). ``page_order`` lists every page the document has (layout pages, row pages, token
     pages), ``page_labels`` the ``pb@n`` of pages whose label is not their number.
+
+    Raises ``doc_identity.LayoutError`` when the layout source cannot be used in full (see the
+    module docstring).
     """
     alto_strings, alto_pages, alto_graphics, alto_blocks, alto_meta = _parse_alto(alto_path)
 
@@ -1032,10 +1043,11 @@ def parse_and_align_conllu(
     elif has_layout:
         print(f"  [ALTO] matched {matched}/{len(all_units)} tokens to ALTO bboxes")
     if outliers:
-        print(
-            f"  [TEITOK] {_doc_id}: {outliers} token(s) aligned to a page out of reading "
-            f"order; their boxes were dropped",
-            file=sys.stderr,
+        # Their boxes belong to another page: written without them, the tokens would lose the
+        # layout their source has (D13). Until 2026-12 the boxes were dropped with a warning.
+        raise LayoutError(
+            f"{_doc_id}: {outliers} token(s) aligned to a page out of reading order; are the "
+            f"text and the layout read from the same document version?"
         )
     if has_layout and all_units and matched / len(all_units) < MIN_ALIGNMENT:
         print(

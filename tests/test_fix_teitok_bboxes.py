@@ -144,3 +144,32 @@ def test_the_rewrite_is_recorded(tmp_path):
     assert fix_teitok_bboxes.main(["-i", str(path), "--sx", "2", "--sy", "2"]) == 0
     out = path.read_text(encoding="utf-8")
     assert 'who="atrium-nlp-enrich" type="rescaled">coordinates scaled by 2,2' in out
+
+
+def test_a_create_action_is_written_next_to_the_file(tmp_path, capsys):
+    """The command-line twin of /rescale writes the same CreateAction /rescale answers with
+    (atrium-project#67 R2): the file read and written by SHA-512, the clamped coordinates as its
+    `limits`. It had none."""
+    import hashlib
+    import json
+    import re
+
+    from atrium_rocrate import action_problems
+
+    path = _write(tmp_path, "d.teitok.xml", TWO_PAGES)
+    before = path.read_bytes()
+    assert fix_teitok_bboxes.main(["-i", str(path), "--dx", "-150", "--dy", "150"]) == 0
+    action = json.loads((tmp_path / "d.create-action.json").read_text(encoding="utf-8"))
+    assert action_problems(action) == []
+    assert [(e["name"], e["sha512"]) for e in action["object"]] == [
+        ("atr/teitok-xml", hashlib.sha512(before).hexdigest())
+    ]
+    assert [(e["name"], e["sha512"]) for e in action["result"]] == [
+        ("atr/teitok-xml", hashlib.sha512(path.read_bytes()).hexdigest())
+    ]
+    clamped = int(re.search(r"(\d+) coordinate\(s\) clamped", capsys.readouterr().out).group(1))
+    assert clamped > 0
+    # Clamped coordinates are box geometry, not text: counted, never a limit (D13: a recorded limit samples or splits).
+    assert action["paradataRecord"]["limits"] == []
+    assert action["paradataRecord"]["config"]["script"] == "fix_teitok_bboxes"
+    assert str(tmp_path) not in json.dumps(action)

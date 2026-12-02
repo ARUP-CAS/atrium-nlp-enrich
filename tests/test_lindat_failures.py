@@ -223,6 +223,28 @@ def test_nothing_to_send_is_still_the_empty_run(monkeypatch, tmp_path):
     assert stop.value.code == lindat_errors.EXIT_EMPTY == 1
 
 
+def test_a_chunk_answered_empty_fails_the_document(monkeypatch, tmp_path, capsys):
+    """D13 (atrium-project#84): a chunk with text that UDPipe answers empty would leave that text
+    out of the merged CoNLL-U. Until 2026-12 it was skipped with a warning and the document
+    written from the other chunks; only an all-empty run failed."""
+    chunks = tmp_path / "chunks"
+    chunks.mkdir()
+    for k, text in enumerate(["První kus.", "Druhý kus.", "Třetí kus."]):
+        (chunks / f"chunk_{k}.txt").write_text(text, encoding="utf-8")
+    answers = iter(["# sent_id = 1\n1\tPrvní\n\n", "", "# sent_id = 1\n1\tTřetí\n\n"])
+    monkeypatch.setattr(call_udpipe, "process_chunk", lambda *a, **k: next(answers))
+    out = tmp_path / "out" / "d.conllu"
+    monkeypatch.setattr(
+        "sys.argv",
+        ["call_udpipe.py", "--chunk-dir", str(chunks), "--model", "m", "--output", str(out)],
+    )
+    with pytest.raises(SystemExit) as stop:
+        call_udpipe.main()
+    assert stop.value.code == lindat_errors.EXIT_EMPTY == 1
+    assert not out.exists(), "nothing is written for the document"
+    assert "chunk 2/3" in capsys.readouterr().err
+
+
 def test_the_codes_do_not_collide_with_the_pipelines_own():
     """2 a missing stage script, 3 the flexiconv preflight, 5 the TEITOK contract, 124 a stopped run."""
     assert set(lindat_errors.UPSTREAM_CODES) == {6, 7, 8}
@@ -303,6 +325,32 @@ def test_a_stage_script_passes_the_lindat_codes_on(tmp_path, script, client, cod
     if "nametag" in client:
         # a failed document leaves no empty output directory behind for a resumed run to skip
         assert not (out / "NE" / "doc").exists()
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_resumed_udpipe_stage_records_the_document_as_skipped(tmp_path):
+    """A document whose CoNLL-U exists is a resume: recorded as a skip, as stages 3 and 4 record
+    it. It was passed over without a record, so a fully resumed stage reported nothing processed
+    and nothing skipped, which the runner's FAIL_ON_EMPTY read as an empty run."""
+    import json
+
+    import run_pipeline
+
+    root, config, out = _stage_dir(tmp_path, "api_2_udp.sh", "call_udpipe.py", 0)
+    (out / "UDP" / "doc.conllu").write_text("# sent_id = 1\n", encoding="utf-8")
+    env = dict(os.environ, ATRIUM_CONFIG=str(config), PYTHONPATH=str(root))
+    proc = subprocess.run(
+        ["bash", "api_2_udp.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert proc.returncode == 0, proc.stderr
+    (record,) = [
+        json.loads(p.read_text(encoding="utf-8")) for p in (out / "paradata").glob("*.json")
+    ]
+    stats = record["statistics"]
+    assert (stats["input_files_total"], stats["successfully_processed"]) == (1, 0)
+    assert stats["skipped_files"] == 1
+    assert record["skipped_files_detail"][0]["reason"] == "output already exists"
+    assert run_pipeline._is_empty_failure(stats) is False
 
 
 # ── the service ─────────────────────────────────────────────────────────────────────────────
@@ -392,6 +440,19 @@ def test_a_record_not_written_is_named_not_called_an_empty_run():
     assert body["reason"] is None and body["detail"].startswith(
         "The record was asked for and not written"
     )
+
+
+def test_paradata_not_written_is_a_500_not_an_empty_run():
+    """run_pipeline.py exits 1 when the run's merged paradata could not be written (D13): a
+    deployment defect, which the service answers 500. Until 2026-12 the run exited 0."""
+    import run_pipeline
+    from service import enrichment
+
+    assert enrichment._PARADATA_NOT_WRITTEN == run_pipeline.PARADATA_NOT_WRITTEN_MARKER
+    with _run_with(1, f"{run_pipeline.PARADATA_NOT_WRITTEN_MARKER} — could not be written\n"):
+        response = _enrich(TestClient(app))
+    assert response.status_code == 500
+    assert response.json()["detail"].startswith("The run's merged paradata could not be written")
 
 
 def test_a_cut_tail_still_names_the_cause():

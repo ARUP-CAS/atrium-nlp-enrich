@@ -354,6 +354,15 @@ def test_the_record_is_the_third_layout_source(tmp_path):
     assert doc_identity.layout_source("X", alto_dir, record_dir=records) == alto_dir / "X.alto.xml"
 
 
+def test_a_record_layout_that_cannot_be_read_is_refused(tmp_path):
+    """D13 (atrium-project#84): no TEITOK without the layout its source has. Until 2026-12 a
+    warning, and the TEITOK was written without a layout."""
+    broken = tmp_path / "X.document.json"
+    broken.write_text('{"doc_id": "X", "pages": [', encoding="utf-8")
+    with pytest.raises(doc_identity.LayoutError, match="Failed to read the record"):
+        parse_record_layout(broken)
+
+
 # ── the record nlp-enrich hands on ──────────────────────────────────────────────────────
 
 

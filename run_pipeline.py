@@ -404,6 +404,15 @@ def _pipeline_doc_id(input_tables_dir: str, flexiconv_dir: str = "") -> Optional
     and every upstream block is silently dropped (rule 3) -- the same failure mode
     _prepare_document_json_bridge already documents for a wrong upstream doc_id.
     """
+    matches = _stage1_inputs(input_tables_dir, flexiconv_dir)
+    if len(matches) != 1:
+        return None
+    return canonical_doc_id(matches[0])
+
+
+def _stage1_inputs(input_tables_dir: str, flexiconv_dir: str = "") -> List[Path]:
+    """The inputs ``_pipeline_doc_id`` looks at: the tables and texts in INPUT_TABLES_DIR, else the
+    converted TEITOK files in ``flexiconv_dir``."""
     matches: List[Path] = []
     if input_tables_dir and Path(input_tables_dir).is_dir():
         matches = sorted(
@@ -413,9 +422,7 @@ def _pipeline_doc_id(input_tables_dir: str, flexiconv_dir: str = "") -> Optional
         )
     if not matches and flexiconv_dir and Path(flexiconv_dir).is_dir():
         matches = sorted(Path(flexiconv_dir).glob("*.teitok.xml"))
-    if len(matches) != 1:
-        return None
-    return canonical_doc_id(matches[0])
+    return matches
 
 
 #: What stage 1 reads from INPUT_TABLES_DIR (api_1_manifest.sh; api_util/line_inputs.py).
@@ -521,6 +528,10 @@ def _prepare_document_json_bridge(
 #: making an inherited upstream gap fatal.
 DOC_JSON_NOT_WRITTEN_MARKER = "[document-json] NOT WRITTEN"
 
+#: (D13, atrium-project#84) The stdout token of a run whose merged paradata could not be written: the
+#: run exits 1 and the service answers 500 on it. Until 2026-12 a warning, and the run exited 0.
+PARADATA_NOT_WRITTEN_MARKER = "[paradata] NOT WRITTEN"
+
 
 def _collect_document_json_output(
     scratch_dir: Path,
@@ -537,9 +548,12 @@ def _collect_document_json_output(
     When `doc_id` is known (see _pipeline_doc_id), collects that exact
     `<doc_id>.document.json` -- deterministic, and immune to an orphaned, differently-named
     seed file left behind by a doc_id mismatch (see _prepare_document_json_bridge). Falls back
-    to globbing *.document.json only when doc_id couldn't be determined (batch runs); zero
-    files found means the stage never reached the document-json hook (e.g. no CoNLL-U was
-    produced upstream) -- reported, and the run fails (D13).
+    to globbing *.document.json only when doc_id couldn't be determined; zero files found means
+    the stage never reached the document-json hook (e.g. no CoNLL-U was produced upstream) --
+    reported, and the run fails (D13). More than one (a conversion that gave several documents)
+    is refused the same way: the bridge writes one document's record, and until 2026-12 it took
+    the first and dropped the others. ``main()`` refuses a batch it can see before any stage runs
+    (exit 2).
 
     A record byte-identical to ``baseline`` (the caller's --document-json, which seeded the
     scratch directory) is the seed the hook never rewrote. It is not copied out either, so the
@@ -568,9 +582,10 @@ def _collect_document_json_output(
         if len(records) > 1:
             print(
                 f"[document] {len(records)} document records found in {scratch_dir}, expected 1 "
-                "(this bridge is single-document only) — using the first",
+                f"(this bridge is single-document only) — {document_json_out} was NOT written",
                 file=sys.stderr,
             )
+            return False
     if baseline and Path(baseline).is_file():
         if Path(records[0]).read_bytes() == Path(baseline).read_bytes():
             print(
@@ -728,10 +743,19 @@ def main(argv=None):
     doc_json_doc_id: Optional[str] = None
     if args.document_json or args.document_json_out:
         annotate = plan["with_flexiconv"] or _config_bool(values, "FLEXICONV_ANNOTATE", False)
-        doc_json_doc_id = _pipeline_doc_id(
-            values.get("INPUT_TABLES_DIR", ""),
-            values.get("TEITOK_FLEXICONV_DIR", "") if annotate else "",
-        )
+        flexiconv_dir = values.get("TEITOK_FLEXICONV_DIR", "") if annotate else ""
+        doc_json_doc_id = _pipeline_doc_id(values.get("INPUT_TABLES_DIR", ""), flexiconv_dir)
+        inputs = _stage1_inputs(values.get("INPUT_TABLES_DIR", ""), flexiconv_dir)
+        if args.document_json_out and doc_json_doc_id is None and len(inputs) > 1:
+            # One record per run: with several inputs there is no one document to write it for.
+            # Refused before any stage, as ocr-postprocess refuses it; until 2026-12 the run went
+            # on, took the first record, dropped the others and exited 0.
+            print(
+                f"[ERROR] --document-json-out writes one document's record, and this run has "
+                f"{len(inputs)} inputs: run one document at a time, or leave the flag out.",
+                file=sys.stderr,
+            )
+            return 2
         doc_json_scratch_dir = _prepare_document_json_bridge(args.document_json, doc_json_doc_id)
 
     before = _snapshot_paradata_dir(paradata_dir)
@@ -800,7 +824,7 @@ def main(argv=None):
                 _finalize_merge(results, paradata_dir, args, before, skipped_names)
                 return rc
 
-    _finalize_merge(results, paradata_dir, args, before, skipped_names)
+    merged = _finalize_merge(results, paradata_dir, args, before, skipped_names)
 
     # --force runs the stages after a failed one, but a failed stage is never reported as a success
     # (D13, atrium-project#84): the merged paradata already say `failed`, and the exit code says the
@@ -814,6 +838,14 @@ def main(argv=None):
             file=sys.stderr,
         )
         return first.returncode
+
+    if not merged:
+        print(
+            f"{PARADATA_NOT_WRITTEN_MARKER} — the run's merged paradata could not be written; see "
+            "the [ERROR] line on stderr for the reason.",
+            flush=True,
+        )
+        return 1
 
     # (atrium-project#10, J4) The promise the run made and did not keep, restated on stdout
     # where an automated caller sees it. Since atrium-project#84 (D13) it fails the run: a
@@ -876,7 +908,17 @@ def _finalize_merge(
     args: argparse.Namespace,
     before: set,
     skipped_names: List[str] = None,
-) -> Optional[str]:
+) -> bool:
+    """Merge this run's stage paradata into one ``pipeline-run-merged`` record. False when it could
+    not be written (the reason on stderr; the run then fails, D13); True when it was, or when no
+    stage left paradata to merge.
+
+    Without ``--merged-out`` the record is named as the stages' files are
+    (``ParadataLogger.file_stem``): ``<run_id>-<first 8 hex of its run_uuid>_nlp-enrich_pipeline-run.json``.
+    ``merge_run_paradata`` mints the record's ``run_id`` and ``run_uuid`` and writes the path it is
+    given, so the record is written under a temporary name in PARADATA_DIR and then renamed. Named
+    by the one-second ``run_id`` alone, two runs merging in the same second overwrote each other.
+    """
     ordered_paths: List[str] = []
     for r in results:
         if r.paradata_path is not None and Path(r.paradata_path).exists():
@@ -886,25 +928,34 @@ def _finalize_merge(
         ordered_paths = [str(p) for p in _new_paradata_files(paradata_dir, before)]
 
     if not ordered_paths:
-        return None
+        return True
 
-    if args.merged_out:
-        out_path = args.merged_out
-    else:
-        from datetime import datetime, timezone
-
-        run_id = datetime.now(tz=timezone.utc).strftime("%y%m%d-%H%M%S")
-        paradata_dir.mkdir(parents=True, exist_ok=True)
-        out_path = str(paradata_dir / f"{run_id}_nlp-enrich_pipeline-run.json")
-
+    kwargs = {"pipeline": "nlp-enrich"}
+    if skipped_names:
+        kwargs["skipped_stages"] = skipped_names
+    scratch = None
     try:
-        kwargs = {"pipeline": "nlp-enrich"}
-        if skipped_names:
-            kwargs["skipped_stages"] = skipped_names
-        return merge_run_paradata(ordered_paths, out_path, **kwargs)
+        if args.merged_out:
+            merge_run_paradata(ordered_paths, args.merged_out, **kwargs)
+            return True
+        paradata_dir.mkdir(parents=True, exist_ok=True)
+        # not *.json: no run collecting its stages' new paradata files takes it for one
+        fd, scratch = tempfile.mkstemp(prefix=".pipeline-run-", suffix=".tmp", dir=paradata_dir)
+        os.close(fd)
+        written = merge_run_paradata(ordered_paths, scratch, **kwargs)
+        record = json.loads(Path(written).read_text(encoding="utf-8"))
+        uuid8 = str(record["run_uuid"]).rsplit(":", 1)[-1][:8]
+        final = paradata_dir / f"{record['run_id']}-{uuid8}_nlp-enrich_pipeline-run.json"
+        os.replace(written, final)
+        scratch = None
+        print(f"[paradata] Merged pipeline-run record: {final}", flush=True)
+        return True
     except Exception as exc:
-        print(f"[WARNING] Merged pipeline paradata could not be written: {exc}", file=sys.stderr)
-        return None
+        print(f"[ERROR] Merged pipeline paradata could not be written: {exc}", file=sys.stderr)
+        return False
+    finally:
+        if scratch is not None and os.path.exists(scratch):
+            os.unlink(scratch)
 
 
 if __name__ == "__main__":

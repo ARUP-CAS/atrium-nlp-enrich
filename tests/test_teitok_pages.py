@@ -187,6 +187,48 @@ def test_aligned_pages_out_of_order_are_outliers():
     assert units[2]["_bbox"] is None and units[2]["words"][0]["_page_idx"] == 1
 
 
+def test_tokens_aligned_out_of_reading_order_refuse_the_layout(tmp_path, monkeypatch):
+    """D13 (atrium-project#84): such a token's box belongs to another page, so the TEITOK would
+    have less layout than its source. Until 2026-12 the boxes were dropped with a warning."""
+    from api_util import teitok_alto
+    from api_util.doc_identity import LayoutError
+
+    real = teitok_alto._align_tokens_to_alto
+
+    def one_on_the_last_page(units, strings):
+        boxes = real(units, strings)
+        boxes[2] = dict(boxes[2], page_idx=max(s["page_idx"] for s in strings))
+        return boxes
+
+    monkeypatch.setattr(teitok_alto, "_align_tokens_to_alto", one_on_the_last_page)
+    out = tmp_path / "CTX000000002.teitok.xml"
+    with pytest.raises(LayoutError, match=r"1 token\(s\) aligned to a page out of reading order"):
+        write_teitok_merged(
+            str(SAMPLES / "UDP_NE" / "CTX000000002" / "CTX000000002.conllu"),
+            str(out),
+            str(SAMPLES / "ALTO" / "CTX000000002.alto.xml"),
+        )
+    assert not out.exists()
+
+
+def test_an_alto_that_cannot_be_read_in_full_refuses_the_layout(tmp_path):
+    """A partial parse was kept with a warning until 2026-12 (the pages and strings read before
+    the error), or none at all: the TEITOK came out with a part of the layout or none."""
+    from api_util.doc_identity import LayoutError
+
+    alto = tmp_path / "CTX000000003.alto.xml"
+    alto.write_text(
+        (SAMPLES / "ALTO" / "CTX000000003.alto.xml").read_text(encoding="utf-8")[:-300],
+        encoding="utf-8",
+    )
+    out = tmp_path / "CTX000000003.teitok.xml"
+    with pytest.raises(LayoutError, match="Failed to parse ALTO"):
+        write_teitok_merged(
+            str(SAMPLES / "UDP_NE" / "CTX000000003" / "CTX000000003.conllu"), str(out), str(alto)
+        )
+    assert not out.exists()
+
+
 def test_parse_reports_page_order_and_labels():
     rows = read_rows(PAGES / "multichunk.rows.tsv")
     parsed = parse_and_align_conllu(str(PAGES / "multichunk.conllu"), rows=rows)

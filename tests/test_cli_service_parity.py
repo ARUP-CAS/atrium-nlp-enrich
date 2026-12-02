@@ -156,6 +156,37 @@ def test_both_refuse_the_same_files(tmp_path, capsys):
     assert "'text' column" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "name, data",
+    [
+        ("x.csv", "text\nZpráva o výzkumu\n".encode("cp1250")),
+        ("x.txt", "Zpráva o výzkumu\n".encode("cp1250")),
+        ("x.teitok.xml", TEITOK_BYTES.replace("Titulní".encode(), "Titulní".encode("cp1250"))),
+    ],
+    ids=["csv", "txt", "teitok"],
+)
+def test_both_refuse_bytes_that_are_not_utf8(tmp_path, capsys, name, data):
+    """D13 (atrium-project#84): the bytes were replaced by U+FFFD, so the text changed without a
+    word. The service answers its 422 for an unusable upload; stage 1 fails the input."""
+    with pytest.raises(ValueError, match="not UTF-8"):
+        enr.normalize_upload(name, data)
+    assert _cli_rows(tmp_path, name, data) == []
+    assert "not UTF-8" in capsys.readouterr().err
+
+
+def test_the_service_answers_422_for_an_upload_that_is_not_utf8():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from service import api
+
+    response = TestClient(api.app).post(
+        "/enrich", files={"file": ("x.csv", "text\nZpráva\n".encode("cp1250"), "text/csv")}
+    )
+    assert response.status_code == 422
+    assert "not UTF-8" in response.json()["detail"]
+
+
 # ── the opt-in filter ────────────────────────────────────────────────────────────────────────
 
 

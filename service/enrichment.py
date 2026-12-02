@@ -33,6 +33,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 import tool_limits  # noqa: E402
 from api_util import lindat_errors, line_inputs  # noqa: E402
+from api_util.doc_identity import LAYOUT_ERROR_MARKER  # noqa: E402
 from api_util.line_inputs import is_teitok as is_teitok_upload  # noqa: E402,F401
 from api_util.line_inputs import sanitize_doc_id  # noqa: E402,F401
 from api_util.record_layout import record_has_geometry  # noqa: E402
@@ -41,6 +42,9 @@ from atrium_document import FILE_SUFFIX, load_document  # noqa: E402
 #: run_pipeline.DOC_JSON_NOT_WRITTEN_MARKER, the stdout line of a run whose record was asked for
 #: and not written (its exit 1); kept equal by tests/test_lindat_failures.py.
 _RECORD_NOT_WRITTEN = "[document-json] NOT WRITTEN"
+#: run_pipeline.PARADATA_NOT_WRITTEN_MARKER, the stdout line of a run whose merged paradata could
+#: not be written (its exit 1); kept equal by tests/test_lindat_failures.py.
+_PARADATA_NOT_WRITTEN = "[paradata] NOT WRITTEN"
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +102,15 @@ def _lindat_line(tail: str) -> Optional[str]:
         if line.strip().startswith(lindat_errors.LINE_PREFIX)
     ]
     return found[-1] if found else None
+
+
+def _layout_line(tail: str) -> Optional[str]:
+    """The line stage 4 printed about a layout source it could not use in full, without the tag
+    (``doc_identity.LAYOUT_ERROR_MARKER``), or None."""
+    for line in tail.splitlines():
+        if line.strip().startswith(LAYOUT_ERROR_MARKER):
+            return line.strip()[len(LAYOUT_ERROR_MARKER) :].strip()
+    return None
 
 
 def _error_line(tail: str) -> Optional[str]:
@@ -567,6 +580,15 @@ class PipelineManager:
                     http_status=502,
                     returncode=rc,
                 )
+            if rc == 1 and _PARADATA_NOT_WRITTEN in tail:
+                # The stages ran; the run's provenance could not be written (D13): no answer
+                # without it. A deployment defect (a full disk, a read-only paradata folder).
+                raise PipelineError(
+                    "The run's merged paradata could not be written (exit 1): a deployment "
+                    f"defect, not the input.\n{tail}",
+                    http_status=500,
+                    returncode=rc,
+                )
             if rc == 1:
                 raise PipelineError(
                     f"Pipeline produced no output (empty run, exit 1).\n{tail}",
@@ -586,6 +608,14 @@ class PipelineManager:
                 raise PipelineError(
                     f"{cause} A deployment defect, not the input (exit 3).\n{tail}",
                     http_status=500,
+                    returncode=rc,
+                )
+            if rc == 5 and _layout_line(tail):
+                # Stage 4 refused the document's layout (an upload whose boxes cannot be placed, or
+                # whose text and layout disagree in page order): the input's, not a writer defect.
+                raise PipelineError(
+                    f"The layout cannot be used in full (exit 5): {_layout_line(tail)}\n{tail}",
+                    http_status=422,
                     returncode=rc,
                 )
             if rc == 5:
@@ -728,15 +758,18 @@ class PipelineManager:
         file means the stats stage never reached the document hook, and the run failed
         (D13; run_pipeline.py's `[document-json] NOT WRITTEN` line). Reads through
         load_document() so an older schema_version migrates on the way out, exactly as a
-        CLI consumer would.
+        CLI consumer would. A record that is there and cannot be read raises PipelineError
+        (500): until 2026-12 the call answered 200 with ``document_json: null``.
         """
         out = result.document_json_out
         if out is None or not out.exists():
             return None
         try:
             return load_document(str(out))
-        except (OSError, ValueError, json.JSONDecodeError):
-            return None
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            raise PipelineError(
+                f"The record the run wrote cannot be read: {exc}", http_status=500, returncode=0
+            ) from exc
 
     @staticmethod
     def collect_merged_paradata(result: EnrichmentResult) -> Optional[Dict[str, Any]]:
@@ -752,7 +785,15 @@ class PipelineManager:
             return None
 
     @staticmethod
-    def zip_workspace_output(result: EnrichmentResult) -> Path:
+    def zip_workspace_output(
+        result: EnrichmentResult, action: Optional[Dict[str, Any]] = None
+    ) -> Path:
+        """The workspace output as a ZIP. ``action`` (the call's CreateAction, the `paradata` a JSON
+        answer carries) goes in as ``paradata/<doc_id>.create-action.json``."""
+        if action is not None:
+            target = result.output_dir / "paradata" / f"{result.doc_id}.create-action.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(action, ensure_ascii=False, indent=2), encoding="utf-8")
         archive_base = result.workspace / f"{result.doc_id}_enriched"
         shutil.make_archive(str(archive_base), "zip", root_dir=str(result.output_dir))
         return Path(f"{archive_base}.zip")

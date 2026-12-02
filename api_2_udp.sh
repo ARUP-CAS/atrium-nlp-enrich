@@ -46,7 +46,15 @@ mkdir -p "${OUTPUT_DIR}/UDP"
 while IFS=$'\t' read -r file _ path; do
     [ "$file" = "file" ] && continue
     out="${OUTPUT_DIR}/UDP/${file}.conllu"
-    [ -f "$out" ] && continue
+    # A resumed run: the document was annotated by an earlier one. Recorded as a skip, as stages 3
+    # and 4 record it, so a fully resumed run reads as a resume, never as an empty run.
+    if [ -f "$out" ]; then
+        python3 atrium_paradata.py skip \
+            --state "$PARA_STATE" \
+            --file  "$file" \
+            --reason "output already exists"
+        continue
+    fi
 
     mkdir -p "$(dirname "$out")"
     # shellcheck disable=SC2153  # CHUNK_DIR is provided by the sourced config file

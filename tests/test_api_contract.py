@@ -201,9 +201,22 @@ _TEITOK = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
+def _merge(out):
+    """What run_pipeline.py leaves after its stages: their records merged into the run's, named
+    by its own _finalize_merge (a run without one fails the call, D13)."""
+    import run_pipeline
+
+    assert run_pipeline._finalize_merge(
+        [], out / "paradata", SimpleNamespace(merged_out=None), set()
+    )
+
+
 @pytest.fixture
 def pipeline(tmp_path, monkeypatch):
-    """A stand-in for run_pipeline.py: a TEITOK output and nothing else (no network, no models)."""
+    """A stand-in for run_pipeline.py: a TEITOK output and the run's paradata, nothing else (no
+    network, no models)."""
+    from atrium_paradata import ParadataLogger
+
     calls = []
 
     def _run(cmd, **_kwargs):
@@ -212,6 +225,9 @@ def pipeline(tmp_path, monkeypatch):
         teitok_dir = workspace / "out" / "TEITOK"
         teitok_dir.mkdir(parents=True, exist_ok=True)
         (teitok_dir / "doc.teitok.xml").write_text("<TEI/>", encoding="utf-8")
+        paradata = str(workspace / "out" / "paradata")
+        ParadataLogger("nlp-enrich", {"script": "api_4_stats"}, paradata_dir=paradata).finalize()
+        _merge(workspace / "out")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(_enr, "_API_JOBS_ROOT", tmp_path)
@@ -298,7 +314,7 @@ def pipeline_run(tmp_path, monkeypatch):
     paradata (the record read and written, by SHA-512, with the fields written; paradata 3.0),
     the run's merged record, and the record, which carries no run data (atrium-project#84)."""
     from atrium_document import DocumentRecord
-    from atrium_paradata import ParadataLogger, merge_run_paradata
+    from atrium_paradata import ParadataLogger
 
     def _run(cmd, **_kwargs):
         out = Path(cmd[cmd.index("--config") + 1]).parent / "out"
@@ -316,11 +332,8 @@ def pipeline_run(tmp_path, monkeypatch):
                 doc.merge_block("entities", [{"page": "1", "line": 1, "surface": "Praha"}])
                 doc.finalize(target)
                 stage.add_output("atrium/document-json", path=target, record_fields=doc.written())
-        merge_run_paradata(
-            [stage.finalize()],
-            str(out / "paradata" / f"{stage.run_id}_nlp-enrich_pipeline-run.json"),
-            pipeline="nlp-enrich",
-        )
+        stage.finalize()
+        _merge(out)
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(_enr, "_API_JOBS_ROOT", tmp_path)

@@ -71,16 +71,16 @@ LINDAT services, so the service needs outbound HTTPS to them.
 
 ### `POST /enrich` (multipart form)
 
-| Field                      | Default                 | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-|----------------------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `file`                     | *required*, or a record | `.csv` (needs a `text` column; optional `page_index`, `page` (the label), `line`, `categ`: the record's names; `page_num`, `line_num`, `page_label` still read), `.xlsx`, `.txt` (a form feed starts a new page), or a TEITOK `.xml` (`*.teitok.xml`, or any `.xml` starting with `<TEI`) — see [Layout inputs](#layout-inputs). Read as stage 1 reads the same file (`api_util/line_inputs.py`). Optional when `document_json` is a record whose `lines[]` carry the text |
-| `alto`                     | *optional*              | ALTO XML of the pages a `.csv`/`.xlsx` lists the lines of — see [Layout inputs](#layout-inputs)                                                                                                                                                                                                                                                                                                                                                                            |
-| `lang`                     | `cs`                    | `cs` only, as the command line's `--lang`: the UDPipe and NameTag models of `config_api.txt` decide the language; any other value → 422                                                                                                                                                                                                                                                                                                                                    |
-| `format`                   | `json`                  | `json` envelope, or `zip` of the workspace `OUTPUT_DIR`; any other value → 422                                                                                                                                                                                                                                                                                                                                                                                             |
-| `document_json`            | *optional*              | baseline ATRIUM Document JSON (or an AMČR seed) to accrete onto — see below; not a JSON object → 422 `invalid_record`. A born-digital record is also a layout — see [Layout inputs](#layout-inputs)                                                                                                                                                                                                                                                                        |
-| `teitok_enrichment`        | `false`                 | opt-in: the returned TEITOK also carries, in its header, the record's page categories (`pb/@ana`), its controlled keywords and its statistical keywords — see [`POST /project_record`](#post-project_record-multipart-form). `/jobs` takes it too                                                                                                                                                                                                                          |
-| `skip_untrustworthy_lines` | `false`                 | opt-in: a table's rows whose `categ` is `Trash` are left out, as the command line's `SKIP_UNTRUSTWORTHY_LINES`. A record sent as the text is filtered always. `/jobs` and `/enrich_text` take it too                                                                                                                                                                                                                                                                       |
-| `include_record`           | `false`                 | opt-in: `document_json` comes back even when none was sent, a new record with nlp-enrich's blocks, as `run_pipeline.py --document-json-out` alone writes. `/jobs` and `/enrich_text` take it too                                                                                                                                                                                                                                                                           |
+| Field                      | Default                 | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+|----------------------------|-------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `file`                     | *required*, or a record | `.csv` (needs a `text` column; optional `page_index`, `page` (the label), `line`, `categ`: the record's names; `page_num`, `line_num`, `page_label` still read), `.xlsx`, `.txt` (a form feed starts a new page), or a TEITOK `.xml` (`*.teitok.xml`, or any `.xml` starting with `<TEI`) — see [Layout inputs](#layout-inputs). Read as stage 1 reads the same file (`api_util/line_inputs.py`). A `.csv`, `.txt` or TEITOK file is UTF-8 (a byte-order mark allowed); other bytes → 422. Optional when `document_json` is a record whose `lines[]` carry the text |
+| `alto`                     | *optional*              | ALTO XML of the pages a `.csv`/`.xlsx` lists the lines of — see [Layout inputs](#layout-inputs)                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `lang`                     | `cs`                    | `cs` only, as the command line's `--lang`: the UDPipe and NameTag models of `config_api.txt` decide the language; any other value → 422                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `format`                   | `json`                  | `json` envelope, or `zip` of the workspace `OUTPUT_DIR`; any other value → 422                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `document_json`            | *optional*              | baseline ATRIUM Document JSON (or an AMČR seed) to accrete onto — see below; not a JSON object → 422 `invalid_record`. A born-digital record is also a layout — see [Layout inputs](#layout-inputs)                                                                                                                                                                                                                                                                                                                                                                 |
+| `teitok_enrichment`        | `false`                 | opt-in: the returned TEITOK also carries, in its header, the record's page categories (`pb/@ana`), its controlled keywords and its statistical keywords — see [`POST /project_record`](#post-project_record-multipart-form). `/jobs` takes it too                                                                                                                                                                                                                                                                                                                   |
+| `skip_untrustworthy_lines` | `false`                 | opt-in: a table's rows whose `categ` is `Trash` are left out, as the command line's `SKIP_UNTRUSTWORTHY_LINES`. A record sent as the text is filtered always. `/jobs` and `/enrich_text` take it too                                                                                                                                                                                                                                                                                                                                                                |
+| `include_record`           | `false`                 | opt-in: `document_json` comes back even when none was sent, a new record with nlp-enrich's blocks, as `run_pipeline.py --document-json-out` alone writes. `/jobs` and `/enrich_text` take it too                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Layout inputs
 
@@ -99,6 +99,10 @@ The TEITOK the service returns has the layout of what it was given; `layout_sour
   `api_flexiconv.sh` (CLI) first: flexiconv is **not** in the service image. A file
   that is not well-formed, or breaks TEITOK-core rules (duplicate ids, references that point
   nowhere), is refused with 422 and the diagnostics.
+* A layout the pipeline cannot use in full is refused with 422, its reason first in `detail`: relative
+  (`pct:`) boxes on a page of unknown size, or a text whose tokens align to a page of the layout out of
+  reading order (text and layout from different versions of the document). The TEITOK is never written
+  with less layout than its source has.
 * An **`alto` part** goes with a `.csv`/`.xlsx` (e.g. ocr-postprocess's `DOC_LINE_CATEG` table and
   the ALTO it was made from); with a `.txt` or a TEITOK file it is refused (422). A PAGE XML or
   hOCR file in its place is refused with the hint to convert it with `api_flexiconv.sh`.
@@ -199,8 +203,9 @@ record carries no run data. `object` names what the call read, by AMČR distribu
 SHA-512: the upload (or `lines.json`, a separate `alto` part) as `original`, and the record version
 read (`atrium/document-json`). `result` is the record written, with the blocks and fields the run
 wrote (`recordFields`), and the TEITOK (`atr/teitok-xml`). The CoNLL-U, CSV and summary are not
-stored outputs and are not named. `agent` is `ATRIUM_RUN_AGENT` when set. The field is `null` only
-for a run that left no paradata. An error response carries no action. The hub's
+stored outputs and are not named. `agent` is `ATRIUM_RUN_AGENT` when set. A run that left no merged
+paradata fails the call with 500, as does a record the run wrote that cannot be read. An error
+response carries no action. The hub's
 [RO-Crate guide](https://github.com/ufal/atrium-project/blob/main/docs/rocrate_export.md#5-one-run-the-createaction)
 describes it.
 
@@ -210,8 +215,8 @@ describes it.
 never gets here — stage 4 stops with exit code 5, answered as 500.
 
 `format=zip` instead streams the full workspace `OUTPUT_DIR`
-(`TEITOK/`, `UDP_NE/`, summary CSVs, `paradata/`, and
-`<doc_id>.document.json` when a baseline was supplied).
+(`TEITOK/`, `UDP_NE/`, summary CSVs, `paradata/` with the call's `CreateAction` as
+`paradata/<doc_id>.create-action.json`, and `<doc_id>.document.json` when a baseline was supplied).
 
 ### `POST /rescale` (multipart form)
 
@@ -275,12 +280,17 @@ curl -s -F "file=@mixed_pages.teitok.xml" -F "scale=0.5" \
   "boxes_rescaled": 38,
   "clamped": 0,
   "name_tags_fixed": 0,
-  "schema_valid": true, "schema_errors": []
+  "schema_valid": true, "schema_errors": [],
+  "paradata": { "@id": "urn:uuid:...", "@type": "CreateAction", "...": "..." },
+  "limits_applied": []
 }
 ```
 
 `source`, `target` and `scale` describe the first page; `pages` lists every page with a sized
-`<surface>`.
+`<surface>`. `paradata` is the call's `CreateAction`, as on `/enrich`: the TEITOK sent as its `object` and
+the rescaled TEITOK as its `result` (`atr/teitok-xml`, by SHA-512), with no component, since no model runs.
+`limits_applied` is empty: a coordinate clamped to its page is box geometry, not text, and is counted in `clamped`
+and in the TEITOK's `<change>`. `fix_teitok_bboxes.py` writes the same action next to each file it rewrites.
 
 ### `POST /project_record` (multipart form)
 
@@ -316,8 +326,13 @@ curl -F file=@TEITOK/CTX000000001.teitok.xml -F document_json=@CTX000000001.docu
               "controlled_keywords": { "cs": 2, "en": 2 },
               "statistical_keywords": { "document": 0, "pages": 0 },
               "unresolved_pages": [], "notes": [], "changed": true },
-  "schema_valid": true, "schema_errors": [] }
+  "schema_valid": true, "schema_errors": [],
+  "paradata": { "@id": "urn:uuid:...", "@type": "CreateAction", "...": "..." },
+  "limits_applied": [] }
 ```
+
+`paradata` is the call's `CreateAction`: the TEITOK and the record sent (`atr/teitok-xml`,
+`atrium/document-json`) as its `object`, the projected TEITOK as its `result`, each by SHA-512.
 
 ## Errors
 
@@ -326,22 +341,23 @@ Every error has one JSON body, the same in every ATRIUM service (`ErrorBody` in 
 a string. A limit refusal adds `limit` (`{key, env, value, observed, unit}`); a request
 validation error adds FastAPI's list of problems as `errors`.
 
-| Status | `reason`                 | Meaning                                                                                                                                                                             | What to do                                                                           |
-|--------|--------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| 404    | `null`                   | `/jobs/{id}` or its `/result` names a job this replica does not hold: deleted, forgotten `JOB_TTL_S` after it ended, lost in a restart, or accepted by another replica              | submit it again with `POST /jobs`; route a client's job calls to one replica         |
-| 409    | `null`                   | `/jobs/{id}/result` of a job that is not `done`                                                                                                                                     | poll `GET /jobs/{id}` until `done`                                                   |
-| 413    | `limit_exceeded`         | over `MAX_UPLOAD_MB` or `MAX_WORDS`                                                                                                                                                 | split the input, or raise the setting `limit.env` names                              |
-| 415    | `unsupported_media_type` | the upload is not `.csv`, `.xlsx`, `.txt` or a TEITOK `.xml`; `accepted` lists them                                                                                                 | send one of the types in `accepted`                                                  |
-| 422    | `invalid_record`         | the `document_json` sent cannot be opened (not UTF-8 JSON, not an object, a newer `schema_version` major), or its `entities` or `pages` is not a list of objects                    | send the record the previous stage wrote; update this service if the record is newer |
-| 422    | `limit_exceeded`         | `/rescale` over `MAX_RESCALE_DIM`                                                                                                                                                   | lower `scale`, or raise `MAX_RESCALE_DIM`                                            |
-| 422    | `null`                   | an unusable upload, a bad parameter (a value outside the spec's enums or bounds), or request validation (`errors`)                                                                  | fix the field `errors` or `detail` names                                             |
-| 429    | `busy`                   | every processing slot taken (synchronous endpoints), or the `/jobs` queue full; retry after `Retry-After` seconds                                                                   | retry after `Retry-After`; add replicas if it persists                               |
-| 500    | `null`                   | the TEITOK failed its output contract (exit 5) — a writer defect, please report it; LINDAT refused the request (exit 8, a 4xx)                                                      | report it with `detail`; for a LINDAT 4xx, check the model names in `config_api.txt` |
-| 500    | `null`                   | a dependency the stages need is missing (exit 3, a deployment defect); `detail` says what and how to install it                                                                     | install what `detail` names into the service's Python, or run the image              |
-| 502    | `upstream_unavailable`   | UDPipe or NameTag did not answer after their retries (exit 6); `detail` starts `LINDAT UDPipe …` or `LINDAT NameTag …`                                                              | retry later; check that `UDPIPE_URL` and `NAMETAG_URL` are reachable                 |
-| 502    | `null`                   | a stage failed: an empty run, a missing stage, or a record asked for and not written (`detail` says exit 1 for both; the log's `[document-json] NOT WRITTEN` line tells them apart) | fix the input `detail` or the log names; do not retry it unchanged                   |
-| 503    | `null`                   | the replica is shutting down                                                                                                                                                        | retry on another replica                                                             |
-| 504    | `limit_exceeded`         | the run took longer than `API_JOB_TIMEOUT` and was stopped; or every LINDAT attempt timed out (exit 7, `limit.key` `lindat_timeout_s`)                                              | send a smaller input, or raise the setting `limit.env` names                         |
+| Status | `reason`                 | Meaning                                                                                                                                                                                                                         | What to do                                                                           |
+|--------|--------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| 404    | `null`                   | `/jobs/{id}` or its `/result` names a job this replica does not hold: deleted, forgotten `JOB_TTL_S` after it ended, lost in a restart, or accepted by another replica                                                          | submit it again with `POST /jobs`; route a client's job calls to one replica         |
+| 409    | `null`                   | `/jobs/{id}/result` of a job that is not `done`                                                                                                                                                                                 | poll `GET /jobs/{id}` until `done`                                                   |
+| 413    | `limit_exceeded`         | over `MAX_UPLOAD_MB` or `MAX_WORDS`                                                                                                                                                                                             | split the input, or raise the setting `limit.env` names                              |
+| 415    | `unsupported_media_type` | the upload is not `.csv`, `.xlsx`, `.txt` or a TEITOK `.xml`; `accepted` lists them                                                                                                                                             | send one of the types in `accepted`                                                  |
+| 422    | `invalid_record`         | the `document_json` sent cannot be opened (not UTF-8 JSON, not an object, a newer `schema_version` major), or its `entities` or `pages` is not a list of objects                                                                | send the record the previous stage wrote; update this service if the record is newer |
+| 422    | `limit_exceeded`         | `/rescale` over `MAX_RESCALE_DIM`                                                                                                                                                                                               | lower `scale`, or raise `MAX_RESCALE_DIM`                                            |
+| 422    | `null`                   | an unusable upload (also one that is not UTF-8, or a layout the pipeline cannot use in full: exit 5 with `[layout] NOT USABLE`), a bad parameter (a value outside the spec's enums or bounds), or request validation (`errors`) | fix the field `errors` or `detail` names                                             |
+| 429    | `busy`                   | every processing slot taken (synchronous endpoints), or the `/jobs` queue full; retry after `Retry-After` seconds                                                                                                               | retry after `Retry-After`; add replicas if it persists                               |
+| 500    | `null`                   | the TEITOK failed its output contract (exit 5) — a writer defect, please report it; LINDAT refused the request (exit 8, a 4xx)                                                                                                  | report it with `detail`; for a LINDAT 4xx, check the model names in `config_api.txt` |
+| 500    | `null`                   | a dependency the stages need is missing (exit 3, a deployment defect); `detail` says what and how to install it                                                                                                                 | install what `detail` names into the service's Python, or run the image              |
+| 500    | `null`                   | the run left no merged paradata, or they could not be written (exit 1 with `[paradata] NOT WRITTEN`), or the record it wrote cannot be read: no answer without its provenance or its record                                     | check the service's disk and the log `detail` points to; report it                   |
+| 502    | `upstream_unavailable`   | UDPipe or NameTag did not answer after their retries (exit 6); `detail` starts `LINDAT UDPipe …` or `LINDAT NameTag …`                                                                                                          | retry later; check that `UDPIPE_URL` and `NAMETAG_URL` are reachable                 |
+| 502    | `null`                   | a stage failed: an empty run, a missing stage, or a record asked for and not written (`detail` says exit 1 for both; the log's `[document-json] NOT WRITTEN` line tells them apart)                                             | fix the input `detail` or the log names; do not retry it unchanged                   |
+| 503    | `null`                   | the replica is shutting down                                                                                                                                                                                                    | retry on another replica                                                             |
+| 504    | `limit_exceeded`         | the run took longer than `API_JOB_TIMEOUT` and was stopped; or every LINDAT attempt timed out (exit 7, `limit.key` `lindat_timeout_s`)                                                                                          | send a smaller input, or raise the setting `limit.env` names                         |
 
 ## Limits
 

@@ -66,12 +66,15 @@ was given beside what the stages wrote:
 │   ├── <doc_id>.teitok.xml
 │   └── ...
 ├── summary_ne_counts.csv      # stage 4
-├── paradata/                  # every stage: YYMMDD-HHmmss-<8 hex>_nlp-enrich.json
+├── paradata/                  # every stage: YYMMDD-HHmmss-<8 hex>_nlp-enrich.json; the run (run_pipeline.py):
+│                              #   YYMMDD-HHmmss-<8 hex>_nlp-enrich_pipeline-run.json
 └── processing.log
 ```
 
 The combined output `summary_ne_counts.csv` contains aggregated named-entity statistics across all processed pages.
-It is written by stage 4 (`api_4_stats.sh`). This repository's `data_samples/` holds the outputs of the three
+It is written by stage 4 (`api_4_stats.sh`), afresh on every run and with every document's rows: a resumed run
+rebuilds the rows of the documents it skips from their merged CoNLL-U (or, when that is not kept, from their UDPipe
+and NameTag output), without rewriting their files. This repository's `data_samples/` holds the outputs of the three
 synthetic demo documents (`CTX00000000{1,2,3}`), so no `summary_ne_counts.csv` is committed: the file is the output
 of a real run, not a sample bundled here.
 
@@ -86,8 +89,10 @@ Example output directories:
 * [manifest.tsv](../../data_samples/manifest.tsv), with **file**, **page** (count) and **path** columns, one row per
   document of the sample run.
 
-All of them come from one run of the default configuration on LINDAT (UDPipe `czech-pdt-ud-2.15-241121`, NameTag
-`nametag3-multilingual-onto-260521`, so OntoNotes labels throughout); its paradata are in `data_samples/paradata/`.
+All of them come from one run of the default configuration of release 2.0.0-beta on LINDAT (UDPipe
+`czech-pdt-ud-2.15-241121`, NameTag `nametag3-multilingual-onto-260521`, so OntoNotes labels throughout); its
+paradata are in `data_samples/paradata/`, with the run summary under that release's name
+(`YYMMDD-HHmmss_nlp-enrich_pipeline-run.json`).
 
 You can delete `UDP/` from `<OUTPUT_DIR>/` if you no longer need the raw CoNLL-U files: the final CoNLL-U files with
 NER features are in `<OUTPUT_DIR>/UDP_NE/`. Keep it, with its rows files, while a stage may still be re-run: stages

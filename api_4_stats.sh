@@ -4,7 +4,8 @@
 # Paradata 3.0 (atrium-project#84): summarize_nt_udp.py records in this stage's state file,
 # by AMČR distribution name and SHA-512, the record version read (atrium/document-json), the
 # record written with the blocks and fields it wrote, and the TEITOK written (atr/teitok-xml).
-# A failed document fails the run (D13): the run is recorded as failed and the stage halts.
+# A failed document fails the run (D13): the run is recorded as failed and the stage halts, with
+# exit 5 when the document's layout source cannot be used in full, else 1.
 set -euo pipefail
 
 DOC_JSON_DIR=""
@@ -74,6 +75,8 @@ if [ "${FLEXICONV_ANNOTATE:-false}" = "true" ]; then
 fi
 
 TOTAL=$(find "${CONLLU_INPUT_DIR}" -name '*.conllu' -type f | wc -l)
+# The entity summary is written afresh by every run, with every document's rows: a document a
+# resumed run skips has its rows rebuilt below, without rewriting its files.
 rm -f "${OUTPUT_DIR}/summary_ne_counts.csv"
 
 DOC_JSON_FLAGS=""
@@ -106,6 +109,29 @@ while IFS= read -r -d '' conllu; do
     [ "${SAVE_TEITOK:-true}"    = "true" ] && [ ! -f "${tt_out_dir}/${doc_name}.teitok.xml" ] && teitok_done=false
 
     if $csv_done && $conllu_done && $teitok_done; then
+        # A resumed run: the summary rows of the document come from its merged CoNLL-U (or, when
+        # that is not kept, its UDPipe and NameTag output again). Until 2026-12 they were left
+        # out, so the summary held only the documents of the last run.
+        if ! python3 api_util/summarize_nt_udp.py \
+                --conllu     "$conllu" \
+                --ne-dir     "$ne_dir" \
+                --output-dir "$doc_out_dir" \
+                --save-conllu-ne "${SAVE_CONLLU_NE:-true}" \
+                --save-csv       false \
+                --save-teitok    false \
+                --alto-dir       "" \
+                --flexiconv-dir  "" \
+                --text-dir       "${TEMP_TXT_DIR:-}" \
+                --summary-csv    "${OUTPUT_DIR}/summary_ne_counts.csv" \
+                --para-state     "$PARA_STATE"; then
+            python3 atrium_paradata.py fail \
+                --state "$PARA_STATE" \
+                --error "the summary rows of $(basename "$doc") could not be rebuilt"
+            name_files
+            python3 atrium_paradata.py finish --state "$PARA_STATE" --input-total "$TOTAL"
+            echo "[CRITICAL ERROR] the summary rows of ${doc} could not be rebuilt. Halting pipeline." >&2
+            exit 1
+        fi
         python3 atrium_paradata.py skip \
             --state "$PARA_STATE" \
             --file  "$doc" \
@@ -113,8 +139,11 @@ while IFS= read -r -d '' conllu; do
         continue
     fi
 
+    # The exit code says why a document failed: 5 its layout source cannot be used in full (a
+    # TEITOK contract failure, as the gate below reports one), anything else 1.
+    rc=0
     # shellcheck disable=SC2086 # Allow word-splitting for DOC_JSON_FLAGS
-    if python3 api_util/summarize_nt_udp.py \
+    python3 api_util/summarize_nt_udp.py \
             --conllu     "$conllu" \
             --ne-dir     "$ne_dir" \
             --output-dir "$doc_out_dir" \
@@ -133,31 +162,28 @@ while IFS= read -r -d '' conllu; do
             --model-nametag  "${MODEL_NAMETAG:-}" \
             --summary-csv    "${OUTPUT_DIR}/summary_ne_counts.csv" \
             --para-state     "$PARA_STATE" \
-            $DOC_JSON_FLAGS; then
-
-        if $csv_done && $conllu_done && $teitok_done; then
-            python3 atrium_paradata.py skip \
-                --state "$PARA_STATE" \
-                --file  "$doc" \
-                --reason "all requested outputs already exist (resumed run)"
-        else
-            [ "${SAVE_CSV:-true}"       = "true" ] && \
-                python3 atrium_paradata.py success --state "$PARA_STATE" --type csv
-            [ "${SAVE_CONLLU_NE:-true}" = "true" ] && \
-                python3 atrium_paradata.py success --state "$PARA_STATE" --type conllu
-            [ "${SAVE_TEITOK:-true}"    = "true" ] && \
-                python3 atrium_paradata.py success --state "$PARA_STATE" --type xml
-        fi
+            $DOC_JSON_FLAGS || rc=$?
+    if [ "$rc" -eq 0 ]; then
+        [ "${SAVE_CSV:-true}"       = "true" ] && \
+            python3 atrium_paradata.py success --state "$PARA_STATE" --type csv
+        [ "${SAVE_CONLLU_NE:-true}" = "true" ] && \
+            python3 atrium_paradata.py success --state "$PARA_STATE" --type conllu
+        [ "${SAVE_TEITOK:-true}"    = "true" ] && \
+            python3 atrium_paradata.py success --state "$PARA_STATE" --type xml
     else
         # D13: a failed document fails the run, recorded as failed, and halts the pipeline.
-        python3 atrium_paradata.py fail \
-            --state "$PARA_STATE" \
-            --error "summarize_nt_udp failed for $(basename "$doc")"
+        [ "$rc" -eq 5 ] || rc=1
+        if [ "$rc" -eq 5 ]; then
+            reason="the layout source of $(basename "$doc") cannot be used in full"
+        else
+            reason="summarize_nt_udp failed for $(basename "$doc")"
+        fi
+        python3 atrium_paradata.py fail --state "$PARA_STATE" --error "$reason"
         name_files
         python3 atrium_paradata.py finish --state "$PARA_STATE" --input-total "$TOTAL"
 
-        echo "[CRITICAL ERROR] summarize_nt_udp aggregation failed for ${doc}. Halting pipeline." >&2
-        exit 1
+        echo "[CRITICAL ERROR] summarize_nt_udp aggregation failed for ${doc} (exit ${rc}). Halting pipeline." >&2
+        exit "$rc"
     fi
 done < <(find "${CONLLU_INPUT_DIR}" -name '*.conllu' -type f -print0)
 

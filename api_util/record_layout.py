@@ -300,7 +300,10 @@ def _empty_meta():
 
 def parse_record_layout(path):
     """``(strings, pages, graphics, blocks, meta)`` of an ATRIUM document record -- the shape of
-    ``teitok_alto._parse_alto()``. See the module docstring."""
+    ``teitok_alto._parse_alto()``. See the module docstring. A record that cannot be read raises
+    ``doc_identity.LayoutError``: the TEITOK is not written without its layout (until 2026-12 a
+    warning, and no layout)."""
+    from api_util.doc_identity import LayoutError
     from api_util.teitok_alto import _norm_lang  # teitok_alto dispatches here
 
     strings, pages, graphics, blocks = [], [], [], {}
@@ -308,8 +311,7 @@ def parse_record_layout(path):
     try:
         record = load(path)
     except (OSError, ValueError) as exc:
-        print(f"  [Warn] Failed to read the record {path}: {exc}", file=sys.stderr)
-        return strings, pages, graphics, blocks, meta
+        raise LayoutError(f"Failed to read the record {path}: {exc}") from exc
 
     meta["record_file"] = Path(path).name
     meta["orgfile"] = str((record.get("source") or {}).get("filename") or "")

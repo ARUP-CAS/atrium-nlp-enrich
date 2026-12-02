@@ -306,10 +306,19 @@ def _fake_pipeline_run(tmp_root):
     def _run(cmd, **_kwargs):
         from types import SimpleNamespace
 
+        import run_pipeline
+        from atrium_paradata import ParadataLogger
+
         workspace = Path(cmd[cmd.index("--config") + 1]).parent
         teitok_dir = workspace / "out" / "TEITOK"
         teitok_dir.mkdir(parents=True, exist_ok=True)
         (teitok_dir / "CTX000000001.teitok.xml").write_text("<TEI/>", encoding="utf-8")
+        # the run's paradata, merged as run_pipeline.py merges them (no answer without, D13)
+        paradata = workspace / "out" / "paradata"
+        ParadataLogger(
+            "nlp-enrich", {"script": "api_4_stats"}, paradata_dir=str(paradata)
+        ).finalize()
+        run_pipeline._finalize_merge([], paradata, SimpleNamespace(merged_out=None), set())
 
         if "--document-json-out" in cmd:
             baseline_path = Path(cmd[cmd.index("--document-json") + 1])
@@ -477,3 +486,93 @@ def test_document_json_part_is_advertised_in_the_openapi_schema():
         name = schema_ref["$ref"].rsplit("/", 1)[-1]
         properties = service_app.openapi()["components"]["schemas"][name]["properties"]
         assert "document_json" in properties, f"{path} does not advertise document_json"
+
+
+# ── D13 (atrium-project#84): no answer without its provenance or its record ───────────────────
+
+
+def _without_merged_paradata(inner):
+    """The stand-in run, minus the merged record a real run leaves."""
+
+    def _run(cmd, **kwargs):
+        result = inner(cmd, **kwargs)
+        workspace = Path(cmd[cmd.index("--config") + 1]).parent
+        for merged in (workspace / "out" / "paradata").glob("*_pipeline-run.json"):
+            merged.unlink()
+        return result
+
+    return _run
+
+
+@pytest.mark.parametrize("fmt", ["json", "zip"])
+def test_a_run_without_merged_paradata_is_a_500(tmp_path, monkeypatch, test_client, fmt):
+    """Until 2026-12 the JSON answer was 200 with `paradata: null` and `limits_applied: []`, and
+    the ZIP carried no provenance."""
+    monkeypatch.setattr(enr, "_API_JOBS_ROOT", tmp_path)
+    monkeypatch.setattr(
+        enr.subprocess, "run", _without_merged_paradata(_fake_pipeline_run(tmp_path))
+    )
+    response = test_client.post(
+        "/enrich",
+        files={"file": ("CTX000000001.csv", create_dummy_csv(), "text/csv")},
+        data={"format": fmt},
+    )
+    assert response.status_code == 500
+    assert "no merged paradata" in response.json()["detail"]
+
+
+def test_a_record_the_run_wrote_and_cannot_be_read_is_a_500(tmp_path, monkeypatch, test_client):
+    """The record is there and load_document() raises: until 2026-12 the answer was 200 with
+    `document_json: null`."""
+    inner = _fake_pipeline_run(tmp_path)
+
+    def _run(cmd, **kwargs):
+        result = inner(cmd, **kwargs)
+        Path(cmd[cmd.index("--document-json-out") + 1]).write_text('{"doc_id": ', "utf-8")
+        return result
+
+    monkeypatch.setattr(enr, "_API_JOBS_ROOT", tmp_path)
+    monkeypatch.setattr(enr.subprocess, "run", _run)
+    response = test_client.post(
+        "/enrich",
+        files={
+            "file": ("CTX000000001.csv", create_dummy_csv(), "text/csv"),
+            "document_json": (
+                "CTX000000001.document.json",
+                json.dumps(_UPSTREAM_BASELINE).encode("utf-8"),
+                "application/json",
+            ),
+        },
+    )
+    assert response.status_code == 500
+    assert "The record the run wrote cannot be read" in response.json()["detail"]
+
+
+def test_the_zip_carries_the_calls_create_action(tmp_path, monkeypatch, test_client):
+    """`format=zip` is the workspace output; it now carries the call's CreateAction too, the
+    `paradata` a JSON answer carries (atrium-project#67 R2)."""
+    import hashlib
+    import io
+    import zipfile
+
+    from atrium_rocrate import action_problems
+
+    monkeypatch.setattr(enr, "_API_JOBS_ROOT", tmp_path)
+    monkeypatch.setattr(enr.subprocess, "run", _fake_pipeline_run(tmp_path))
+    data = create_dummy_csv()
+    response = test_client.post(
+        "/enrich",
+        files={"file": ("CTX000000001.csv", data, "text/csv")},
+        data={"format": "zip"},
+    )
+    assert response.status_code == 200
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    action = json.loads(archive.read("paradata/CTX000000001.create-action.json"))
+    assert action_problems(action) == []
+    assert [(e["name"], e["sha512"]) for e in action["object"]] == [
+        ("original", hashlib.sha512(data).hexdigest())
+    ]
+    teitok = archive.read("TEITOK/CTX000000001.teitok.xml")
+    assert [(e["name"], e["sha512"]) for e in action["result"]] == [
+        ("atr/teitok-xml", hashlib.sha512(teitok).hexdigest())
+    ]

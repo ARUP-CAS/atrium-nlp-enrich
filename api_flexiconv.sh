@@ -17,15 +17,6 @@ source "${ATRIUM_CONFIG:-config_api.txt}"
 FLEXICONV_DIR="${TEITOK_FLEXICONV_DIR:-${TEITOK_OUTPUT_DIR}/flexiconv}"
 mkdir -p "$FLEXICONV_DIR"
 
-if [ -z "${FLEXICONV_FORMATS:-}" ]; then
-    echo "FLEXICONV_FORMATS is empty. Skipping non-tabular processing."
-    exit 0
-fi
-if [ ! -d "${INPUT_DOCS_DIR:-}" ]; then
-    echo "INPUT_DOCS_DIR (${INPUT_DOCS_DIR:-unset}) does not exist. Nothing to convert."
-    exit 0
-fi
-
 PARA_STATE=$(python3 atrium_paradata.py start \
     --program nlp-enrich \
     --paradata-dir "${PARADATA_DIR}" \
@@ -33,8 +24,25 @@ PARA_STATE=$(python3 atrium_paradata.py start \
     --component flexiconv \
     --config \
         "script=api_flexiconv" \
-        "flexiconv_formats=${FLEXICONV_FORMATS}" \
+        "flexiconv_formats=${FLEXICONV_FORMATS:-}" \
         "flexiconv_force=${FLEXICONV_FORCE:-false}")
+
+# The conversion was asked for (run_pipeline.py --with-flexiconv, or this script by hand), so with
+# nothing to convert from it cannot run: D13 (atrium-project#84), the run is recorded as failed and
+# the stage exits 2. Until 2026-12 it exited 0 and left no paradata.
+cannot_run() {
+    python3 atrium_paradata.py fail --state "$PARA_STATE" --error "$1"
+    python3 atrium_paradata.py finish --state "$PARA_STATE" --input-total 0
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [CRITICAL ERROR] $1. Halting." \
+        | tee -a "${LOG_FILE:-/dev/null}" >&2
+    exit 2
+}
+if [ -z "${FLEXICONV_FORMATS:-}" ]; then
+    cannot_run "FLEXICONV_FORMATS is empty: no file type to convert"
+fi
+if [ ! -d "${INPUT_DOCS_DIR:-}" ]; then
+    cannot_run "INPUT_DOCS_DIR (${INPUT_DOCS_DIR:-unset}) does not exist: nothing to convert"
+fi
 
 # The files this stage reads and writes, named in its paradata by file name and SHA-512, never by
 # path (atrium-project#84 decision 1): one `input` and one `output` call before the run finishes.
@@ -75,12 +83,12 @@ done
 total=${#candidates[@]}
 
 # Preflight (issue #38, E): without flexiconv every file would fail one by one and, recorded as
-# skips, the stage used to finish green with nothing converted. Stop before the first file.
+# skips, the stage used to finish green with nothing converted. Stop before the first file; the run
+# is recorded as failed (D13).
 if [ "$total" -gt 0 ] && ! python3 api_util/flexiconv_convert.py --check; then
-    python3 atrium_paradata.py skip \
+    python3 atrium_paradata.py fail \
         --state "$PARA_STATE" \
-        --file  "$INPUT_DOCS_DIR" \
-        --reason "flexiconv is not installed (pip install -r requirements_flexiconv.txt)"
+        --error "flexiconv is not installed (pip install -r requirements_flexiconv.txt)"
     name_files
     python3 atrium_paradata.py finish --state "$PARA_STATE" --input-total "$total"
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] [CRITICAL ERROR] flexiconv is not installed; ${total} document(s) not converted. Halting." \
@@ -89,6 +97,7 @@ if [ "$total" -gt 0 ] && ! python3 api_util/flexiconv_convert.py --check; then
 fi
 
 failed=0
+failed_names=""
 # ${a[@]+...}: an empty array under `set -u` is an error in bash < 4.4 (macOS ships 3.2).
 for f in ${candidates[@]+"${candidates[@]}"}; do
     filename=$(basename -- "$f")
@@ -103,26 +112,26 @@ for f in ${candidates[@]+"${candidates[@]}"}; do
         fi
         python3 atrium_paradata.py success --state "$PARA_STATE" --type xml
     else
-        # One line from the adapter already says why. Paradata has no "failed" record (the
-        # hub-canonical logger knows success/skip), so the reason says it; the exit code below
-        # is what stops the run.
+        # One line from the adapter already says why. The run is recorded as failed below (D13);
+        # until 2026-12 a failed file was recorded as a skip, which reads as a resumed document.
         failed=$((failed + 1))
-        python3 atrium_paradata.py skip \
-            --state "$PARA_STATE" \
-            --file  "$filename" \
-            --reason "flexiconv conversion failed"
+        failed_names="${failed_names:+${failed_names}, }${filename}"
     fi
 done
+if [ "$failed" -gt 0 ]; then
+    python3 atrium_paradata.py fail \
+        --state "$PARA_STATE" \
+        --error "flexiconv could not convert ${failed} of ${total} document(s): ${failed_names}"
+fi
 
 # TEITOK output gate for this second emitter (issue #28). flexiconv output is a different
 # TEITOK profile than api_util/teitok_alto.py's, so it is checked against the TEITOK-core
 # rules every TEITOK document must meet (--profile core), not against schemas/teitok/teitok.xsd;
 # api_4_stats.sh in turn excludes this directory from its output-contract gate.
 if ! python3 api_util/validate_teitok_xml.py "$FLEXICONV_DIR" --allow-empty --profile core; then
-    python3 atrium_paradata.py skip \
+    python3 atrium_paradata.py fail \
         --state "$PARA_STATE" \
-        --file  "$FLEXICONV_DIR" \
-        --reason "flexiconv TEITOK output failed the TEITOK-core check"
+        --error "flexiconv TEITOK output failed the TEITOK-core check"
     name_files
     python3 atrium_paradata.py finish --state "$PARA_STATE" --input-total "$total"
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] [CRITICAL ERROR] flexiconv TEITOK output failed the TEITOK-core check. Halting." \

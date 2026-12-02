@@ -24,7 +24,7 @@ YYMMDD-HHmmss-<8 hex>_nlp-enrich.json
 
 where the timestamp prefix is the UTC wall-clock time at which the script started. Because every script is an
 independent invocation, a complete four-step run creates four separate files, so individual stages can be audited
-in isolation. `run_pipeline.py` merges them into one record per run
+in isolation. `run_pipeline.py` merges them into one record per run, `YYMMDD-HHmmss-<8 hex>_nlp-enrich_pipeline-run.json`
 ([What the runner does](../usage.md#what-the-runner-does)).
 
 The paradata logs (the sample run's are committed in `data_samples/paradata/`; the paradata 2.0 samples, with the
@@ -44,11 +44,10 @@ The declared output types per stage are:
 | `api_3_nt.sh`       | `tsv` (one per page; the count reflects individual page TSV files)               |
 | `api_4_stats.sh`    | `csv` always; `conllu` when `SAVE_CONLLU_NE=true`; `xml` when `SAVE_TEITOK=true` |
 
-**Resumed runs.** When resuming an interrupted run (stages 2–4 skip already-finished documents via
-`[ -f "$out" ] && continue`), the resumed documents are not re-counted in the paradata JSON. The
-`input_files_total` field still reflects the full manifest, so `skipped_files + successfully_processed` is less
-than `input_files_total` for partial runs. This is expected behaviour; the difference represents the documents
-carried over from a previous invocation.
+**Resumed runs.** When resuming an interrupted run, stages 2–4 skip the documents an earlier run finished and
+record each of them in `skipped_files_detail` ("output already exists"), so `skipped_files +
+successfully_processed` is `input_files_total`, and a fully resumed stage reads as a resume, not as an empty run.
+Stage 4 rebuilds the entity summary's rows of the documents it skips, since it writes the summary afresh.
 
 **Paradata state files.** While a pipeline script is running, [atrium_paradata.py](../../atrium_paradata.py) stores
 intermediate state in a plain-text JSON file inside `<OUTPUT_DIR>/paradata/` (named `.state_<runid>-<8 hex>_<program>.json`).
@@ -72,9 +71,13 @@ path:
   the projection stage records the TEITOK and the record it read (hashed before the in-place rewrite) and the
   TEITOK it rewrote. The record itself carries no run data.
 - `limits` holds sampling and splitting only: `api_2_udp.sh` notes `word_chunk_limit` `split` for a text sent to
-  UDPipe in chunks. A limit that would trim, skip or stop content fails the run.
+  UDPipe in chunks. A limit that would trim, skip or stop content fails the run. `/rescale` and
+  `fix_teitok_bboxes.py` record no limit: the coordinates they clamp to a page are box geometry, not text, and are
+  counted in the TEITOK's `<change>`.
 - A failed document fails its stage: the stage's record says `action_status: failed` with the `error`, and the run
-  stops, so nothing reaches AMČR.
+  stops, so nothing reaches AMČR. So does a failed step of a document (UDPipe answering nothing for a part of its
+  text, NameTag tagging a different number of words, a CSV, summary row or TEITOK not written, a layout source that
+  cannot be used in full) and a failed conversion or projection; none of them is recorded as a skip.
 - The CoNLL-U, the CSV tables and the entity summary are development outputs: counted, never named as outputs.
 
 **Components and licences.** Each record lists the components the run used, each with its own licence or terms, as
@@ -118,6 +121,11 @@ its services. The published images: [usage, Run it in Docker](../usage.md#run-it
 Over HTTP, every `/enrich` response carries `paradata`: the call's Process Run Crate `CreateAction`, built from the
 run's merged pipeline-run record: the upload as `original` and the record version read as its `object`, the record
 written and the TEITOK as its `result` ([service/README.md, JSON envelope](../../service/README.md#json-envelope)).
+`format=zip` carries the same action as `paradata/<doc_id>.create-action.json`, and a run that left no merged record
+fails the call (500). `/rescale` and `/project_record` answer with their own action and `limits_applied`: the TEITOK
+(`atr/teitok-xml`) and, for the projection, the record (`atrium/document-json`) sent, and the TEITOK written; no
+component, since no model runs. `fix_teitok_bboxes.py` writes the same action as `<doc_id>.create-action.json` next to
+each file it rewrites.
 
 ## Document record schema
 

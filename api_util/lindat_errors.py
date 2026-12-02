@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-#: The input yielded nothing: a chunk file missing, or every chunk answered empty.
+#: The input yielded nothing: no chunk to send, or a chunk with text answered empty.
 EXIT_EMPTY = 1
 #: The service did not answer after the retries (5xx or 429, refused or dropped connection).
 EXIT_UPSTREAM = 6

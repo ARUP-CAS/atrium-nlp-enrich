@@ -24,12 +24,25 @@ DOC = "CTX000000002"
 pytest.importorskip("lxml", reason="the stage's output-contract gate needs lxml")
 
 
-def _stage4(tmp_path, extra_teitok=None):
+def _add_document(out, doc):
+    (out / "UDP").mkdir(parents=True, exist_ok=True)
+    shutil.copy(SAMPLES / "UDP" / f"{doc}.conllu", out / "UDP")
+    shutil.copy(SAMPLES / "UDP" / f"{doc}.rows.tsv", out / "UDP")
+    shutil.copytree(SAMPLES / "NE" / doc, out / "NE" / doc)
+
+
+def _run4(cfg):
+    env = dict(os.environ, ATRIUM_CONFIG=str(cfg))
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    return subprocess.run(
+        ["bash", str(REPO_ROOT / "api_4_stats.sh")],
+        capture_output=True, text=True, cwd=REPO_ROOT, env=env,
+    )  # fmt: skip
+
+
+def _stage4(tmp_path, extra_teitok=None, alto_dir=None, save_conllu_ne="true", run=True):
     out = tmp_path / "out"
-    (out / "UDP").mkdir(parents=True)
-    shutil.copy(SAMPLES / "UDP" / f"{DOC}.conllu", out / "UDP")
-    shutil.copy(SAMPLES / "UDP" / f"{DOC}.rows.tsv", out / "UDP")
-    shutil.copytree(SAMPLES / "NE" / DOC, out / "NE" / DOC)
+    _add_document(out, DOC)
     if extra_teitok is not None:
         (out / "TEITOK").mkdir()
         (out / "TEITOK" / "old.teitok.xml").write_text(extra_teitok, encoding="utf-8")
@@ -40,20 +53,16 @@ def _stage4(tmp_path, extra_teitok=None):
         'TSV_INPUT_DIR="$OUTPUT_DIR/NE"\n'
         'SUMMARY_OUTPUT_DIR="$OUTPUT_DIR/UDP_NE"\n'
         'TEITOK_OUTPUT_DIR="$OUTPUT_DIR/TEITOK"\n'
-        f'INPUT_ALTO_DIR="{SAMPLES / "ALTO"}"\n'
+        f'INPUT_ALTO_DIR="{alto_dir or SAMPLES / "ALTO"}"\n'
         'PARADATA_DIR="$OUTPUT_DIR/paradata"\n'
         f'TEMP_TXT_DIR="{tmp_path / "txt"}"\n'
         'MODEL_NAMETAG="nametag3-czech-cnec2.0-240830"\n'
-        "SAVE_CSV=true\nSAVE_CONLLU_NE=true\nSAVE_TEITOK=true\n",
+        f"SAVE_CSV=true\nSAVE_CONLLU_NE={save_conllu_ne}\nSAVE_TEITOK=true\n",
         encoding="utf-8",
     )
-    env = dict(os.environ, ATRIUM_CONFIG=str(cfg))
-    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
-    run = subprocess.run(
-        ["bash", str(REPO_ROOT / "api_4_stats.sh")],
-        capture_output=True, text=True, cwd=REPO_ROOT, env=env,
-    )  # fmt: skip
-    return out, run
+    if not run:
+        return out, cfg
+    return out, _run4(cfg)
 
 
 def test_stage_4_writes_real_pages(tmp_path):
@@ -130,3 +139,57 @@ def test_stage_4_paradata_name_files_as_entries_never_paths(tmp_path, monkeypatc
     assert any(name.endswith(".csv") for name in files_out)
     assert all(len(e["sha512"]) == 128 for e in record["inputs"] + record["outputs"])
     assert str(tmp_path) not in json.dumps(record) and str(SAMPLES) not in json.dumps(record)
+
+
+def _summary_rows(out):
+    with open(out / "summary_ne_counts.csv", encoding="utf-8-sig") as fh:
+        return [(row["file"], row["page"], row["ne1"]) for row in csv.DictReader(fh)]
+
+
+@pytest.mark.parametrize("save_conllu_ne", ["true", "false"])
+def test_a_resumed_run_keeps_the_summary_rows_of_the_documents_it_skips(tmp_path, save_conllu_ne):
+    """The summary is written afresh by every run. A resumed run deleted it and then skipped the
+    finished documents, so it held only the documents of the last run; their rows are now rebuilt
+    from the merged CoNLL-U (or, when that is not kept, the UDPipe and NameTag output again)."""
+    out, cfg = _stage4(tmp_path, save_conllu_ne=save_conllu_ne, run=False)
+    first = _run4(cfg)
+    assert first.returncode == 0, first.stdout + first.stderr
+    rows_of_doc = _summary_rows(out)
+    assert rows_of_doc and {f for f, _, _ in rows_of_doc} == {DOC}
+
+    _add_document(out, "CTX000000001")  # a document the resumed run has to process
+    second = _run4(cfg)
+    assert second.returncode == 0, second.stdout + second.stderr
+    rows = _summary_rows(out)
+    assert [r for r in rows if r[0] == DOC] == rows_of_doc
+    assert any(f == "CTX000000001" for f, _, _ in rows)
+    merged = out / "UDP_NE" / DOC / f"{DOC}.conllu"
+    assert merged.exists() == (save_conllu_ne == "true")  # the files of the skipped document stay
+    (record,) = [
+        r
+        for r in (
+            json.loads(p.read_text(encoding="utf-8")) for p in (out / "paradata").glob("*.json")
+        )
+        if r["statistics"]["skipped_files"]
+    ]
+    assert [s["file"] for s in record["skipped_files_detail"]] == [DOC]
+
+
+def test_stage_4_exits_5_when_a_layout_cannot_be_used_in_full(tmp_path):
+    """D13 (atrium-project#84): an ALTO file that cannot be read gave a TEITOK without a layout,
+    with a warning, and exit 0. The document fails now, with the TEITOK contract's code."""
+    alto_dir = tmp_path / "alto"
+    alto_dir.mkdir()
+    (alto_dir / f"{DOC}.alto.xml").write_text(
+        (SAMPLES / "ALTO" / f"{DOC}.alto.xml").read_text(encoding="utf-8")[:-300],
+        encoding="utf-8",
+    )
+    out, run = _stage4(tmp_path, alto_dir=alto_dir)
+    assert run.returncode == 5, run.stdout + run.stderr
+    assert "[layout] NOT USABLE" in run.stderr and "Failed to parse ALTO" in run.stderr
+    assert not (out / "TEITOK" / f"{DOC}.teitok.xml").exists()
+    (record,) = [
+        json.loads(p.read_text(encoding="utf-8")) for p in (out / "paradata").glob("*.json")
+    ]
+    assert record["action_status"] == "failed"
+    assert "layout source" in record["error"]

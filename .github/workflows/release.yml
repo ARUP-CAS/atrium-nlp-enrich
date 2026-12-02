@@ -126,6 +126,9 @@ jobs:
       # Targets are passed through verbatim since the template fix — "base"
       # now genuinely builds the `AS base` stage, not the last one.
       build-targets: '["base", "api"]'
+      # The test job fails when more than 17 tests skip: the pull-request run's count on 2026-12-01
+      # (the reasons are in its summary). Lower it when a skip goes; never raise it to pass a run.
+      max-skips: 17
       # issue #55: only `api` is a runnable HTTP server, so only `api` gets the
       # container smoke (docker run -> wait for HEALTHCHECK healthy -> GET /health
       # and /ready -> docker stop and assert a clean exit inside the grace period).

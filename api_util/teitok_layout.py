@@ -32,8 +32,10 @@ for ALTO -- ``(strings, pages, graphics, blocks, meta)`` -- so the alignment, th
 
 Coordinates are page-image pixels with the page origin, the space the writer uses. That is
 flexiconv's default; a relative box (``bbox="pct:x,y,w,h"``, ``--option bbox=pct``,
-ufal/flexiconv#1) becomes pixels by its page's size (``page_boxes.parse_bbox``), and one on a
-page of unknown size is dropped, with a warning.
+ufal/flexiconv#1) becomes pixels by its page's size (``page_boxes.parse_bbox``). One on a page of
+unknown size cannot be placed: the file is refused (``doc_identity.LayoutError``), as one that
+cannot be read is. Until 2026-12 such boxes were dropped, and an unreadable file gave no layout,
+with a warning.
 """
 
 import re
@@ -44,6 +46,7 @@ _project_root = Path(__file__).resolve().parent.parent
 if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
+from api_util.doc_identity import LayoutError  # noqa: E402
 from api_util.page_boxes import is_relative_bbox, parse_bbox  # noqa: E402
 from api_util.teitok_alto import _norm_lang  # noqa: E402
 from api_util.teitok_read import _local, _tok_form, parse_teitok  # noqa: E402
@@ -123,8 +126,7 @@ def parse_teitok_layout(path):
     try:
         root = parse_teitok(path)
     except Exception as exc:
-        print(f"  [Warn] Failed to parse TEITOK layout {path}: {exc}", file=sys.stderr)
-        return strings, pages, graphics, blocks, meta
+        raise LayoutError(f"Failed to parse TEITOK layout {path}: {exc}") from exc
 
     for el in root.iter():
         if _local(el.tag) == "application" and el.get("ident") not in (
@@ -290,9 +292,8 @@ def parse_teitok_layout(path):
 
     visit(text, None, _lang(root, None))
     if state["dropped"]:
-        print(
-            f"  [Warn] {path}: {state['dropped']} relative (pct:) boxes on pages of unknown "
-            "size were dropped",
-            file=sys.stderr,
+        raise LayoutError(
+            f"{path}: {state['dropped']} relative (pct:) boxes on pages of unknown size cannot be "
+            "placed; convert with pixel boxes, or with the page sizes"
         )
     return strings, pages, graphics, blocks, meta

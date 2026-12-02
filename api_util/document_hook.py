@@ -289,14 +289,18 @@ def run_document_hook(
     # flattened the same way parse_and_align_conllu itself does internally before
     # bbox alignment. Each token keeps its sentence's <s> id for `lines[].teitok_ref`.
     parsed = parse_and_align_conllu(conllu_path, alto_path=alto_path, doc_id=doc_id, rows=rows)
+    if parsed is None:
+        # D13 (atrium-project#84): no record without the document's entities. Until 2026-12 the
+        # hook wrote one with none, as if the document had no names.
+        raise RuntimeError(f"the CoNLL-U {conllu_path} could not be read; no record is written")
     tokens: List[dict] = []
-    for sent in (parsed or {}).get("sentences", []):
+    for sent in parsed.get("sentences", []):
         for tok in sent["tokens"]:
             tok["_s_id"] = sent.get("_xml_id")
             tokens.append(tok)
     _augment_tokens_with_position(tokens)
 
-    from_record = (parsed or {}).get("alto_meta", {}).get("layout_source") == "record"
+    from_record = parsed.get("alto_meta", {}).get("layout_source") == "record"
     if include_lines is None:
         include_lines = from_record
     if include_lines and not from_record:
@@ -424,7 +428,7 @@ def run_document_hook(
         # canvases) -- a text-only document (no layout, e.g. /enrich with a table) has no
         # <facsimile>, and a teitok_surface there would point at nothing. Page rows are keyed
         # by `page_index` (record schema 2.0): the token's page IS that index.
-        surfaces = {str(pg["idx"]) for pg in (parsed or {}).get("alto_pages", [])}
+        surfaces = {str(pg["idx"]) for pg in parsed.get("alto_pages", [])}
         page_updates = [
             {"page_index": int(p), "teitok_surface": f"facs-{p}"}
             for p in pages_present
