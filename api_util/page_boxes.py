@@ -26,6 +26,17 @@ from typing import Callable, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape
 
 from api_util.bbox_scale import BBOX_RE, LRX_RE, LRY_RE, SURFACE_RE
+from api_util.doc_identity import LayoutError
+
+#: How far a coordinate may lie off its page, in the box's own units, and still be snapped onto
+#: it: the rounding of a scaled coordinate. A box farther off its page is not carried in full
+#: (D13, atrium-project#84): it raises `BoxOffPage` instead of being clamped to the edge.
+SNAP_TOLERANCE = 1
+
+
+class BoxOffPage(LayoutError):
+    """A box lies off its page by more than `SNAP_TOLERANCE`: clamping it would move it."""
+
 
 _ID_RE = re.compile(r'\b(?:xml:)?id\s*=\s*"([^"]*)"')
 _CORRESP_RE = re.compile(r'\bcorresp\s*=\s*"#?([^"]*)"')
@@ -163,8 +174,12 @@ def set_surface_sizes(xml_text: str, size: Callable[[Surface], Tuple[int, int]])
 
 
 def clamp_box(value: str, width: Optional[int], height: Optional[int]) -> Tuple[str, int]:
-    """Clamp ``"x1 y1 x2 y2"`` to ``[0, width] x [0, height]`` (no upper bound when the
-    extent is unknown). Returns the box and how many coordinates moved."""
+    """Snap ``"x1 y1 x2 y2"`` onto ``[0, width] x [0, height]`` (no upper bound when the
+    extent is unknown). Returns the box and how many coordinates moved.
+
+    Only rounding is snapped: a coordinate more than `SNAP_TOLERANCE` off the page raises
+    `BoxOffPage` (D13). It used to be clamped to the edge, which moved the box, and a box wholly
+    off its page collapsed to a line on the edge."""
     parts = value.split()
     if len(parts) != 4:
         return value, 0
@@ -178,6 +193,12 @@ def clamp_box(value: str, width: Optional[int], height: Optional[int]) -> Tuple[
         c = max(n, 0)
         if limits[i] is not None:
             c = min(c, limits[i])
+        if abs(c - n) > SNAP_TOLERANCE:
+            extent = f"{width}x{height}" if width is not None and height is not None else "0 and up"
+            raise BoxOffPage(
+                f"the box {value!r} lies {abs(c - n)} unit(s) off its page (extent {extent}); "
+                f"only {SNAP_TOLERANCE} unit of rounding is snapped onto the page"
+            )
         moved += c != n
         nums[i] = c
     return " ".join(map(str, nums)), moved

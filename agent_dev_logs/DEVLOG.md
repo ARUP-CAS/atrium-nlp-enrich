@@ -1302,3 +1302,23 @@ Documentation only; no code, test or configuration change.
 * `date-released` is 2026-12-03, the planned tag day (was 2026-12-02).
 * `docs/reference/outputs.md` says the samples come from release 2.0.0-beta, with the run summary under that
   release's name (the hub's release-docs checklist).
+
+## 2026-12-03 — atrium-project#84: boxes off their page, unaligned tokens (`v2-beta-d13`)
+
+* **The open items of round 5,** decided with the user on 12-02: no new paradata effect; a coordinate off its page by
+  more than `page_boxes.SNAP_TOLERANCE` (1 unit, the rounding of a scale) fails, a smaller overshoot is snapped and
+  noted in the TEITOK `<change>`.
+* **`api_util/page_boxes.clamp_box`** raises `BoxOffPage` (a `LayoutError`): `/rescale` answers 422,
+  `fix_teitok_bboxes.py` exits 5 and rewrites nothing for that file (no CreateAction). Both used to clamp to the edge.
+* **The TEITOK writer** (`teitok_alto._Coords`): the same rule for negative coordinates (margins under
+  `BBOX_ORIGIN=printspace`) and, where the page extent is known, past it; decided before the file is opened, so stage 4
+  exits 5 through the existing `LayoutError` path. Snapped coordinates go into a `<change type="snapped">`; the stderr
+  warning is gone.
+* **Alignment below `MIN_ALIGNMENT` (90 %)** raises `LayoutError`, as the out-of-order case does; it printed a warning.
+* **Tests:** rescale (snapped, refused, 422), the fix script (exit 5 with the file unchanged, a one-unit snap), the
+  writer (margin content refused, a one-unit snap recorded), alignment below 90 %. The changed tests fail on
+  v2.0.1-beta. Stale docstrings that called the clamped coordinates `limits` are fixed.
+* **Docs:** `how-it-works.md`, `usage.md`, `reference/paradata.md`, `reference/teitok.md`, `service/README.md`;
+  `service/openapi.json` re-exported (description only); the CONTRIBUTING row for the next release.
+* **Checks:** the suite 1141 passed, 17 skipped (max 17), coverage 84.46 %; ruff clean.
+* **Not pushed.**

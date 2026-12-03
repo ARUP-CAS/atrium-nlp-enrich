@@ -72,8 +72,8 @@ path:
   TEITOK it rewrote. The record itself carries no run data.
 - `limits` holds sampling and splitting only: `api_2_udp.sh` notes `word_chunk_limit` `split` for a text sent to
   UDPipe in chunks. A limit that would trim, skip or stop content fails the run. `/rescale` and
-  `fix_teitok_bboxes.py` record no limit: the coordinates they clamp to a page are box geometry, not text, and are
-  counted in the TEITOK's `<change>`.
+  `fix_teitok_bboxes.py` record no limit: the coordinates they snap onto a page (by one unit of rounding) are box
+  geometry, not text, and are counted in the TEITOK's `<change>`; a box farther off its page fails the call.
 - A failed document fails its stage: the stage's record says `action_status: failed` with the `error`, and the run
   stops, so nothing reaches AMČR. So does a failed step of a document (UDPipe answering nothing for a part of its
   text, NameTag tagging a different number of words, a CSV, summary row or TEITOK not written, a layout source that

@@ -211,6 +211,28 @@ def test_tokens_aligned_out_of_reading_order_refuse_the_layout(tmp_path, monkeyp
     assert not out.exists()
 
 
+def test_tokens_that_do_not_align_to_the_layout_refuse_it(tmp_path, monkeypatch):
+    """D13 (atrium-project#84): below 90 % of the tokens aligned to the layout source, the writer
+    warned and wrote the TEITOK with the unaligned tokens' boxes missing."""
+    from api_util import teitok_alto
+    from api_util.doc_identity import LayoutError
+
+    real = teitok_alto._align_tokens_to_alto
+
+    def every_other_token(units, strings):
+        return [box if i % 2 else None for i, box in enumerate(real(units, strings))]
+
+    monkeypatch.setattr(teitok_alto, "_align_tokens_to_alto", every_other_token)
+    out = tmp_path / "CTX000000002.teitok.xml"
+    with pytest.raises(LayoutError, match=r"tokens align to the layout source \(fewer than 90%\)"):
+        write_teitok_merged(
+            str(SAMPLES / "UDP_NE" / "CTX000000002" / "CTX000000002.conllu"),
+            str(out),
+            str(SAMPLES / "ALTO" / "CTX000000002.alto.xml"),
+        )
+    assert not out.exists()
+
+
 def test_an_alto_that_cannot_be_read_in_full_refuses_the_layout(tmp_path):
     """A partial parse was kept with a warning until 2026-12 (the pages and strings read before
     the error), or none at all: the TEITOK came out with a part of the layout or none."""

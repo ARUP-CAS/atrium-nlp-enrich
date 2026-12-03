@@ -235,8 +235,8 @@ gate cannot catch them:
    before `8003051` (the page fix, after v0.21.0) carry the same `teitok-2` stamp: tell them apart by
    `<change type="converted" when="…">`, or regenerate everything.
 6. **Two readers.** When the text comes from one reader (e.g. ocr-postprocess's table) and the layout from another
-   (flexiconv), tokens get boxes only as far as the two agree; below 90 % aligned tokens the writer warns, and
-   unaligned tokens have no box. A token aligned to a page out of reading order fails the document (exit code `5`).
+   (flexiconv), tokens get boxes only as far as the two agree; below 90 % aligned tokens the document fails (exit
+   code `5`), as a token aligned to a page out of reading order does.
 7. **flexiconv PDFs** carry no boxes and no page images by default, so no facsimile.
 8. **Command line only.** flexiconv runs as a CLI step; the REST service accepts its `.teitok.xml` output but
    never runs it.

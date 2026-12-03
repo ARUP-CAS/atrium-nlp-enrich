@@ -577,8 +577,8 @@ curl -X POST "http://localhost:8000/rescale" \
 ```
 
 The service reads each page's coordinate space from its `<surface>` tag and scales the bounding boxes (`bbox`) of
-that page to the new 1200×1800 size. Boxes are clamped to the page, and a `<change type="rescaled">` in the header
-records what was done. It also repairs malformed named-entity tags (like `<name>...</n>`) in the document. When the
+that page to the new 1200×1800 size. A coordinate off its page by one unit (rounding) is snapped onto it; a box
+farther off refuses the document (422). A `<change type="rescaled">` in the header records what was done. It also repairs malformed named-entity tags (like `<name>...</n>`) in the document. When the
 pages of a document differ in size, width and height would distort some of them. Give a factor instead
 (`-F "scale=0.5"`), and every page image is taken to be that fraction of its surface. Every field and the response:
 [service/README.md](../service/README.md#post-rescale-multipart-form).
@@ -605,11 +605,12 @@ left and up. The margin here is 50 pixels on the left and 20 on the top:
 python3 fix_teitok_bboxes.py -i my_document.teitok.xml --dx -50 --dy -20
 ```
 
-A shift moves content near the edge off the page. Such coordinates are clamped to the page (0, or the page's
-width/height) and counted, rather than written as negative values the stage-4 gate would reject. Each `<surface>`
+A shift that moves content off the page by more than one unit refuses the file: it is left as it was, with no
+`.create-action.json`, and the script exits `5` (D13); it used to clamp the box to the edge, which moved it. A
+coordinate off by one unit, the rounding of the scale, is snapped onto the page and counted. Each `<surface>`
 is rescaled by its own size, and a `<change type="rescaled">` records the rewrite. Next to each file it rewrites, the
 script writes `<doc_id>.create-action.json`: the provenance `/rescale` answers with (the file read and written, by
-SHA-512; the clamped coordinates are counted in the TEITOK's `<change>`).
+SHA-512; the snapped coordinates are counted in the TEITOK's `<change>`).
 
 Both methods let you overlay the annotations on the page images without re-running the pipeline. Why boxes can be
 off in the first place (image names, ALTO units, the origin, two readers):

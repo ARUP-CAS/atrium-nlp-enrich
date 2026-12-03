@@ -141,9 +141,10 @@ class TestSpatialAlignment:
         assert (surf.get("lrx"), surf.get("lry")) == ("2000", "3000")
         assert "bbox origin: printspace" in next(root.iter("desc")).text
 
-    def test_printspace_clamps_margin_content_to_zero(self, tmp_path, capsys):
-        """Content left of / above the PrintSpace would get negative coordinates, which
-        no image has; they are clamped (and counted) instead."""
+    def test_printspace_refuses_margin_content(self, tmp_path):
+        """D13 (atrium-project#84): content left of / above the PrintSpace would get negative
+        coordinates, which no image has. They were clamped to 0 with a warning, which moved the
+        box; the document now fails (stage 4 exits 5), and nothing is written."""
         conllu_file = _write_conllu(tmp_path, _ALTO_CONLLU, "test.conllu")
         alto_file = Path(tmp_path) / "test.alto.xml"
         alto_file.write_text(
@@ -153,12 +154,33 @@ class TestSpatialAlignment:
             encoding="utf-8",
         )
         out = Path(tmp_path) / "test.teitok.xml"
+        with pytest.raises(LayoutError, match=r"50 unit\(s\) off page 1"):
+            write_teitok_merged(
+                str(conllu_file), str(out), alto_path=str(alto_file), bbox_origin="printspace"
+            )
+        assert not out.exists()
+
+    def test_printspace_snaps_a_rounding_overshoot_and_records_it(self, tmp_path):
+        """One unit left of the PrintSpace (HPOS 199 against 200) is rounding: snapped to 0, and
+        the TEITOK's revisionDesc says so."""
+        conllu_file = _write_conllu(tmp_path, _ALTO_CONLLU, "test.conllu")
+        alto_file = Path(tmp_path) / "test.alto.xml"
+        alto_file.write_text(
+            _ALTO_MARGIN_XML.replace(
+                'HPOS="250" VPOS="150" WIDTH="500"', 'HPOS="199" VPOS="150" WIDTH="500"'
+            ),
+            encoding="utf-8",
+        )
+        out = Path(tmp_path) / "test.teitok.xml"
         write_teitok_merged(
             str(conllu_file), str(out), alto_path=str(alto_file), bbox_origin="printspace"
         )
-        bbox = next(ET.parse(str(out)).getroot().iter("tok")).get("bbox")
-        assert bbox == "0 50 450 100"
-        assert "clamped to 0" in capsys.readouterr().err
+        root = ET.parse(str(out)).getroot()
+        assert next(root.iter("tok")).get("bbox").startswith("0 ")
+        (change,) = [c for c in root.iter("change") if c.get("type") == "snapped"]
+        assert (
+            "bbox coordinate(s) within 1 unit of the printspace edge snapped onto it" in change.text
+        )
 
     def test_unknown_bbox_origin_is_an_error(self, tmp_path):
         conllu_file = _write_conllu(tmp_path, _ALTO_CONLLU, "test.conllu")

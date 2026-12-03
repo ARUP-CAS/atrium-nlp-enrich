@@ -123,15 +123,24 @@ def test_every_surface_keeps_its_own_extent(tmp_path):
     assert 'id="facs-2" lrx="1000" lry="500"' in out
 
 
-def test_a_shift_is_clamped_to_the_page(tmp_path, capsys):
-    """A shift past the page edge used to leave negative (or off-page) boxes, which the
-    next stage-4 gate rejects."""
+def test_a_shift_past_the_page_refuses_the_file(tmp_path, capsys):
+    """D13 (atrium-project#84): a shift past the page edge was clamped to the edge, which moved the
+    box (a box wholly off its page collapsed to a line on the edge, `0 350 0 390`). Farther off
+    than rounding, the file is refused: left as it was, with no CreateAction, and the run exits 5."""
     path = _write(tmp_path, "d.teitok.xml", TWO_PAGES)
-    assert fix_teitok_bboxes.main(["-i", str(path), "--dx", "-150", "--dy", "150"]) == 0
+    before = path.read_bytes()
+    assert fix_teitok_bboxes.main(["-i", str(path), "--dx", "-150", "--dy", "150"]) == 5
+    assert path.read_bytes() == before
+    assert not (tmp_path / "d.create-action.json").exists()
+    assert "off its page" in capsys.readouterr().err
+
+
+def test_a_shift_within_rounding_is_snapped_onto_the_page(tmp_path, capsys):
+    path = _write(tmp_path, "d.teitok.xml", TWO_PAGES)
+    assert fix_teitok_bboxes.main(["-i", str(path), "--dx", "-101"]) == 0
     out = path.read_text(encoding="utf-8")
-    assert 'id="w-1" bbox="0 350 0 390"' in out  # 100-150 < 0 -> 0
-    assert 'id="w-2" bbox="1750 1000 1850 1000"' in out  # 900+150 > 1000 -> 1000
-    assert "clamped" in capsys.readouterr().out
+    assert 'id="w-1" bbox="0 200 49 240"' in out  # 100-101 = -1 -> 0
+    assert "2 coordinate(s) snapped onto the page" in capsys.readouterr().out
 
 
 def test_the_rewrite_is_recorded(tmp_path):
@@ -148,8 +157,8 @@ def test_the_rewrite_is_recorded(tmp_path):
 
 def test_a_create_action_is_written_next_to_the_file(tmp_path, capsys):
     """The command-line twin of /rescale writes the same CreateAction /rescale answers with
-    (atrium-project#67 R2): the file read and written by SHA-512, the clamped coordinates as its
-    `limits`. It had none."""
+    (atrium-project#67 R2): the file read and written by SHA-512. It had none. The coordinates
+    snapped onto the page are counted, not a limit."""
     import hashlib
     import json
     import re
@@ -158,7 +167,7 @@ def test_a_create_action_is_written_next_to_the_file(tmp_path, capsys):
 
     path = _write(tmp_path, "d.teitok.xml", TWO_PAGES)
     before = path.read_bytes()
-    assert fix_teitok_bboxes.main(["-i", str(path), "--dx", "-150", "--dy", "150"]) == 0
+    assert fix_teitok_bboxes.main(["-i", str(path), "--dx", "-101"]) == 0
     action = json.loads((tmp_path / "d.create-action.json").read_text(encoding="utf-8"))
     assert action_problems(action) == []
     assert [(e["name"], e["sha512"]) for e in action["object"]] == [
@@ -167,9 +176,9 @@ def test_a_create_action_is_written_next_to_the_file(tmp_path, capsys):
     assert [(e["name"], e["sha512"]) for e in action["result"]] == [
         ("atr/teitok-xml", hashlib.sha512(path.read_bytes()).hexdigest())
     ]
-    clamped = int(re.search(r"(\d+) coordinate\(s\) clamped", capsys.readouterr().out).group(1))
+    clamped = int(re.search(r"(\d+) coordinate\(s\) snapped", capsys.readouterr().out).group(1))
     assert clamped > 0
-    # Clamped coordinates are box geometry, not text: counted, never a limit (D13: a recorded limit samples or splits).
+    # Snapped coordinates are box geometry, not text: counted, never a limit (D13: a recorded limit samples or splits).
     assert action["paradataRecord"]["limits"] == []
     assert action["paradataRecord"]["config"]["script"] == "fix_teitok_bboxes"
     assert str(tmp_path) not in json.dumps(action)

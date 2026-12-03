@@ -67,6 +67,7 @@ from api_util import page_rows as _page_rows
 from api_util.bbox_scale import dpi_scale, scale_bbox_coords
 from api_util.doc_identity import LayoutError
 from api_util.ner_types import CNEC_TO_CONLL, TAGSET_ATTRIBUTE, coarse_type, tagset
+from api_util.page_boxes import SNAP_TOLERANCE, add_change
 from atrium_document import canonical_doc_id
 
 # The authority the hub's atrium_vocab.CNEC_TO_ENTITY_TYPE names
@@ -616,8 +617,10 @@ def _align_tokens_to_alto(tokens, alto_strings):
     return bboxes
 
 
-#: Below this share of tokens aligned to a layout source, the writer warns: text and layout
-#: probably come from different readers (e.g. alto-postprocess ``text-lines`` and flexiconv).
+#: Below this share of tokens aligned to a layout source, the document fails (``LayoutError``,
+#: D13): text and layout probably come from different readers (e.g. alto-postprocess
+#: ``text-lines`` and flexiconv). Until 2026-12 the writer warned and wrote the TEITOK with the
+#: unaligned tokens' boxes missing.
 MIN_ALIGNMENT = 0.9
 
 
@@ -1050,10 +1053,11 @@ def parse_and_align_conllu(
             f"text and the layout read from the same document version?"
         )
     if has_layout and all_units and matched / len(all_units) < MIN_ALIGNMENT:
-        print(
-            f"  [TEITOK] {_doc_id}: only {matched}/{len(all_units)} tokens align to the layout "
-            f"source; are the text and the layout read from the same document version?",
-            file=sys.stderr,
+        # The unaligned tokens would be written without the boxes their source has (D13).
+        raise LayoutError(
+            f"{_doc_id}: only {matched}/{len(all_units)} tokens align to the layout source "
+            f"(fewer than {MIN_ALIGNMENT:.0%}); are the text and the layout read from the same "
+            f"document version?"
         )
 
     page_order = set(layout_pages) | {u["_page"] for u in all_units}
@@ -1087,27 +1091,45 @@ def parse_and_align_conllu(
 
 
 class _Coords:
-    """Scales ALTO coordinates for one page and clamps what falls outside it (negative
-    values: content in the margin while ``bbox_origin="printspace"``)."""
+    """Scales ALTO coordinates for one page and snaps onto it what falls outside it by no more than
+    rounding (``page_boxes.SNAP_TOLERANCE``).
+
+    A box farther off its page raises ``LayoutError`` (D13): it cannot be carried in full, so
+    stage 4 fails the document (exit 5). It used to be clamped to 0 with a warning, which moved
+    it: content in the margin while ``bbox_origin="printspace"``, for one. Past the page's right
+    or bottom edge (when the page's extent is known) the same holds; such a box used to be
+    written as it was."""
 
     def __init__(self):
         self.page = None
         self.clamped = 0
         self.sx = self.sy = 1.0
         self.dx = self.dy = 0
+        self.width = self.height = None
 
-    def set_page(self, scale):
-        self.sx, self.sy, _, _, self.dx, self.dy, _ = scale
+    def set_page(self, scale, page=None):
+        self.sx, self.sy, self.width, self.height, self.dx, self.dy, _ = scale
+        self.page = page
 
     def fmt(self, x1, y1, x2, y2):
         scaled = _scale_bbox_str(x1, y1, x2, y2, self.sx, self.sy, self.dx, self.dy).split()
+        limits = (self.width, self.height, self.width, self.height)
         values = []
-        for v in scaled:
+        for v, limit in zip(scaled, limits, strict=True):
             n = int(v)
-            if n < 0:
+            c = max(n, 0)
+            if limit:
+                c = min(c, int(round(float(limit))))
+            if abs(c - n) > SNAP_TOLERANCE:
+                where = f"page {self.page}" if self.page is not None else "its page"
+                raise LayoutError(
+                    f"a box ({' '.join(scaled)}) lies {abs(c - n)} unit(s) off {where}"
+                    f" (extent {self.width}x{self.height}); with bbox_origin=printspace, content"
+                    f" outside the print space has no place: use bbox_origin=page"
+                )
+            if c != n:
                 self.clamped += 1
-                n = 0
-            values.append(str(n))
+            values.append(str(c))
         return " ".join(values)
 
     def fmt_str(self, raw):
@@ -1486,7 +1508,7 @@ def write_teitok_merged(
             pages.append(upto)
         pbs, figures = [], []
         for page in pages:
-            coords.set_page(scale_map.get(page, default_scale))
+            coords.set_page(scale_map.get(page, default_scale), page)
             pbs.append(pb_xml(page))
             for k, g in enumerate((g for g in alto_graphics if g["page_idx"] == page), 1):
                 figures.append(
@@ -1570,20 +1592,23 @@ def write_teitok_merged(
     if page_order and page_order[-1] > state["page"]:  # pages after the last text
         pbs, figures = open_pages(page_order[-1])
         body.extend(f"      {m}\n" for m in pbs + figures)
+    header = "\n".join(lines)
+    if coords.clamped:
+        # Rounding only (a coordinate farther off its page raised above): recorded, as /rescale does.
+        header = add_change(
+            header,
+            "snapped",
+            f"{coords.clamped} bbox coordinate(s) within {SNAP_TOLERANCE} unit of the "
+            f"{bbox_origin} edge snapped onto it",
+        )
     try:
         with open(teitok_path, "w", encoding="utf-8") as out:
-            out.write("\n".join(lines) + "\n")
+            out.write(header + "\n")
             out.write("".join(body))
             out.write("    </body>\n  </text>\n</TEI>\n")
     except Exception as exc:
         print(f"  [Error] Writing TEITOK {teitok_path}: {exc}", file=sys.stderr)
         return False
-    if coords.clamped:
-        print(
-            f"  [TEITOK] {parsed['doc_id']}: {coords.clamped} bbox coordinate(s) fell outside "
-            f"the {bbox_origin} and were clamped to 0",
-            file=sys.stderr,
-        )
     return True
 
 

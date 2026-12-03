@@ -226,8 +226,8 @@ images, it rescales every facsimile coordinate from the document's own coordinat
 coordinates are the `bbox="x1 y1 x2 y2"` pixel boxes, `pb@bbox` and the `<surface>` `lrx`/`lry` extents. Annotations
 then line up exactly on top of images of that size. Each box is
 scaled by the `<surface>` of the page it is on (the one its `<pb corresp>` names, or the k-th
-surface for the k-th `<pb>`) and clamped to that page; `clamped` counts the coordinates that
-had to move. A `<change type="rescaled">` in `<revisionDesc>` records the transform. This works for both
+surface for the k-th `<pb>`). A coordinate off that page by one unit (rounding) is snapped onto it, and
+`clamped` counts those; a box farther off its page refuses the document (422). A `<change type="rescaled">` in `<revisionDesc>` records the transform. This works for both
 coordinate origins the writer offers (`BBOX_ORIGIN=page`, the default, and `printspace`): in both, `<surface>`
 declares the extent the boxes are measured in.
 
@@ -289,7 +289,7 @@ curl -s -F "file=@mixed_pages.teitok.xml" -F "scale=0.5" \
 `source`, `target` and `scale` describe the first page; `pages` lists every page with a sized
 `<surface>`. `paradata` is the call's `CreateAction`, as on `/enrich`: the TEITOK sent as its `object` and
 the rescaled TEITOK as its `result` (`atr/teitok-xml`, by SHA-512), with no component, since no model runs.
-`limits_applied` is empty: a coordinate clamped to its page is box geometry, not text, and is counted in `clamped`
+`limits_applied` is empty: a coordinate snapped onto its page is box geometry, not text, and is counted in `clamped`
 and in the TEITOK's `<change>`. `fix_teitok_bboxes.py` writes the same action next to each file it rewrites.
 
 ### `POST /project_record` (multipart form)

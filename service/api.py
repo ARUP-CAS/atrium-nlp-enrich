@@ -76,6 +76,7 @@ from .rescale import RescaleError, RescaleTooLarge, rescale_teitok, transform_ac
 # The repo root is on sys.path from here on (service/enrichment.py puts it there, for the
 # `python api.py` start from service/), so the repo-root modules are imported below it.
 import atrium_rocrate  # noqa: E402
+from api_util.page_boxes import BoxOffPage  # noqa: E402
 from api_util.record_layout import record_rows  # noqa: E402
 from atrium_limits import LimitExceeded  # noqa: E402
 from tool_limits import (  # noqa: E402
@@ -1181,12 +1182,14 @@ async def rescale(
     (every page image has that size) or ``scale`` (every page image is ``scale``
     times its ``<surface>``; the form for documents whose pages differ in size).
     Page by page, every ``bbox`` is scaled by the ``<surface>`` of the page it is
-    on and clamped to it; each ``<surface>`` gets its own new ``lrx``/``lry``; a
-    ``<change type="rescaled">`` records the transform. By default it also
+    on; a coordinate within one unit of the page (rounding) is snapped onto it, and
+    a box that would lie farther off its page refuses the document (422); each
+    ``<surface>`` gets its own new ``lrx``/``lry``; a ``<change type="rescaled">``
+    records the transform. By default it also
     repairs the malformed ``<name>…</n>`` named-entity closings to ``</name>``
     (set ``fix_names=false`` to disable). ``format=json`` (default) returns the
     rewritten XML plus scale metadata (``pages``: source and target size of
-    every page; ``clamped``: coordinates moved onto the page), the call's
+    every page; ``clamped``: coordinates snapped onto the page), the call's
     ``paradata`` (its CreateAction) and ``limits_applied`` (empty: no content
     limit applies); ``format=xml`` streams the rescaled
     ``.teitok.xml`` file.
@@ -1224,7 +1227,7 @@ async def rescale(
         )
     except RescaleTooLarge as exc:  # `scale` reached past MAX_RESCALE_DIM on some page
         raise MAX_RESCALE_DIM.exceeded(exc.observed, value=max_dim, detail=str(exc)) from exc
-    except RescaleError as exc:
+    except (RescaleError, BoxOffPage) as exc:
         raise HTTPException(422, str(exc)) from exc
 
     # TEITOK output contract verdict (issue #28). Advisory, not a 4xx: this

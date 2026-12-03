@@ -3,14 +3,15 @@ service/rescale.py — coordinate rescaling for TEITOK facsimile XML.
 
 Pure transform behind the ``POST /rescale`` API endpoint. Page by page (issue #38, C):
 every ``bbox`` is scaled by the size of the ``<surface>`` of the page it is on, so the
-pages of a document may differ in size; boxes are clamped to their page; a ``<change
-type="rescaled">`` in ``<revisionDesc>`` records the transform. Regex primitives
+pages of a document may differ in size; a coordinate within one unit of its page (rounding) is
+snapped onto it, and a box farther off its page raises ``page_boxes.BoxOffPage`` (D13: 422 from
+the endpoint); a ``<change type="rescaled">`` in ``<revisionDesc>`` records the transform. Regex primitives
 (``api_util/bbox_scale.py``, ``api_util/page_boxes.py``), no XML parser: legacy exports that
 close ``<name>`` with ``</n>`` are rescaled too (and repaired by default).
 
 ``transform_action()`` is the CreateAction of a call that runs no pipeline (``/rescale``,
 ``/project_record`` and ``fix_teitok_bboxes.py``, which has no web framework to import). A
-coordinate clamped to its page is box geometry, not text: it is counted (``clamped``, the
+coordinate snapped onto its page is box geometry, not text: it is counted (``clamped``, the
 ``<change>``), never a ``limits`` note, since a recorded limit is sampling or splitting only.
 """
 
@@ -159,7 +160,7 @@ def rescale_teitok(
         out,
         "rescaled",
         f"coordinates rescaled to page images of {how}"
-        + (f"; {clamped} coordinate(s) clamped to the page" if clamped else ""),
+        + (f"; {clamped} coordinate(s) snapped onto the page" if clamped else ""),
     )
     return {
         "teitok_xml": out,

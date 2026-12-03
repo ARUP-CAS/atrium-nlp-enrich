@@ -12,16 +12,19 @@ derived from the ALTO ``MeasurementUnit`` (``--unit``) instead of ``--sx/--sy``.
 
 Page by page (issue #38, C; ``api_util/page_boxes.py``): every ``<surface>`` gets *its own*
 extent scaled (they all used to get the first page's), and every box is clamped to the
-page it is on -- a shift that would push a coordinate below 0 or past the page edge is
-clamped and counted instead of producing a box the stage-4 gate rejects. A ``<change
-type="rescaled">`` in ``<revisionDesc>`` records what was done.
+page it is on. A coordinate within one unit of the page (the rounding of the scale) is snapped onto
+it and counted; a shift that would push a box farther below 0 or past the page edge refuses the
+file (D13): it is left as it was, with no CreateAction, and the run exits 5. It used to be clamped
+to the edge, which moved the box. A ``<change type="rescaled">`` in ``<revisionDesc>`` records what
+was done.
 
 Next to each file it rewrites, ``<doc_id>.create-action.json`` is the run's provenance, the same
 CreateAction ``POST /rescale`` answers with (``service/rescale.transform_action``): the file read
 and written, each by SHA-512 (``atr/teitok-xml``), and the shift and scale as its settings. Coordinates
-clamped to their page are box geometry, not text: they are counted on stdout and in the ``<change>``.
+snapped onto their page are box geometry, not text: they are counted on stdout and in the ``<change>``.
 
-Exit codes: 0 every file rewritten · 1 at least one file failed or the path is missing.
+Exit codes: 0 every file rewritten · 1 at least one file could not be read or written, or the path
+is missing · 5 otherwise, at least one file has a box that would lie off its page (not rewritten).
 """
 
 import argparse
@@ -30,7 +33,13 @@ import sys
 from pathlib import Path
 
 from api_util.bbox_scale import dpi_scale, fix_name_close_tags, scale_bbox_coords
-from api_util.page_boxes import add_change, clamp_box, rewrite_page_boxes, set_surface_sizes
+from api_util.page_boxes import (
+    BoxOffPage,
+    add_change,
+    clamp_box,
+    rewrite_page_boxes,
+    set_surface_sizes,
+)
 from atrium_document import canonical_doc_id
 from service.rescale import TEITOK_DISTRIBUTION, transform_action
 
@@ -64,7 +73,7 @@ def process_teitok_file(file_path, args, sx, sy):
         xml_text,
         "rescaled",
         f"coordinates scaled by {sx:g},{sy:g}{shift} (fix_teitok_bboxes.py)"
-        + (f"; {clamped} coordinate(s) clamped to the page" if clamped else ""),
+        + (f"; {clamped} coordinate(s) snapped onto the page" if clamped else ""),
     )
 
     with open(file_path, "w", encoding="utf-8") as f:
@@ -80,7 +89,7 @@ def process_teitok_file(file_path, args, sx, sy):
     paradata.write_text(json.dumps(action, ensure_ascii=False, indent=2), encoding="utf-8")
 
     repaired = f", {name_repairs} </n> close tag(s) repaired" if name_repairs else ""
-    clamp_note = f", {clamped} coordinate(s) clamped to the page" if clamped else ""
+    clamp_note = f", {clamped} coordinate(s) snapped onto the page" if clamped else ""
     print(f"[OK] {file_path}: {boxes} bbox value(s) rewritten{repaired}{clamp_note}")
     return boxes
 
@@ -148,17 +157,23 @@ def main(argv=None):
         print(f"Error: Specified path target {args.input} does not exist.", file=sys.stderr)
         return 1
 
-    failed = 0
+    failed = off_page = 0
     for xml_file in files:
         try:
             process_teitok_file(xml_file, args, sx, sy)
+        except BoxOffPage as exc:
+            # Decided before anything is written: the file stays as it was, with no CreateAction.
+            off_page += 1
+            print(f"[FAIL] {xml_file}: {exc}; the file is not rewritten", file=sys.stderr)
         except (OSError, UnicodeDecodeError) as exc:
             failed += 1
             print(f"[FAIL] {xml_file}: {exc}", file=sys.stderr)
 
-    if failed:
-        print(f"{failed} of {len(files)} file(s) could not be rewritten.", file=sys.stderr)
-        return 1
+    if failed or off_page:
+        print(
+            f"{failed + off_page} of {len(files)} file(s) could not be rewritten.", file=sys.stderr
+        )
+        return 1 if failed else 5
     return 0
 
 

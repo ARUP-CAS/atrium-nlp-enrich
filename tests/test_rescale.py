@@ -19,6 +19,7 @@ pytest.importorskip("fastapi.testclient")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from api_util.bbox_scale import detect_source_size, fix_name_close_tags  # noqa: E402
+from api_util.page_boxes import BoxOffPage  # noqa: E402
 from service.api import app  # noqa: E402
 from service.rescale import RescaleError, rescale_teitok  # noqa: E402
 
@@ -320,13 +321,36 @@ def test_page_to_one_size_uses_each_page(tmp_path):
     assert out.count('lrx="500" lry="1000"') == 2
 
 
-def test_boxes_are_clamped_to_their_page():
-    off_page = TWO_PAGES.replace(
-        'id="w-2" bbox="100 200 300 400"', 'id="w-2" bbox="100 200 2500 1400"'
-    )
-    res = rescale_teitok(off_page, scale=1)
+NEAR_THE_EDGE = TWO_PAGES.replace(
+    'id="w-2" bbox="100 200 300 400"', 'id="w-2" bbox="100 200 2001 1001"'
+)
+OFF_THE_PAGE = TWO_PAGES.replace(
+    'id="w-2" bbox="100 200 300 400"', 'id="w-2" bbox="100 200 2500 1400"'
+)
+
+
+def test_a_box_within_rounding_of_its_page_is_snapped_onto_it():
+    res = rescale_teitok(NEAR_THE_EDGE, scale=1)
     assert 'bbox="100 200 2000 1000"' in res["teitok_xml"]
     assert res["clamped"] == 2
+    assert "2 coordinate(s) snapped onto the page" in res["teitok_xml"]
+
+
+def test_a_box_off_its_page_is_refused():
+    """D13 (atrium-project#84): a box past its page edge used to be clamped to the edge, which moved
+    it. Farther off than rounding, the document is refused."""
+    with pytest.raises(BoxOffPage, match="500 unit"):
+        rescale_teitok(OFF_THE_PAGE, scale=1)
+
+
+def test_the_endpoint_refuses_a_box_off_its_page(test_client):
+    r = test_client.post(
+        "/rescale",
+        files={"file": ("d.teitok.xml", OFF_THE_PAGE.encode("utf-8"), "application/xml")},
+        data={"scale": "1"},
+    )
+    assert r.status_code == 422, r.text
+    assert "off its page" in r.json()["detail"]
 
 
 def test_endpoint_scale_form(test_client):
@@ -347,14 +371,13 @@ def test_endpoint_scale_form(test_client):
 
 def test_the_endpoint_answers_with_the_calls_create_action(test_client):
     """Every JSON success carries its CreateAction (atrium-project#67 R2); /rescale had none. The
-    coordinates moved onto their page are its `limits`: box geometry, never text."""
+    coordinates snapped onto their page are box geometry, never text: counted in `clamped`, not a
+    limit."""
     import hashlib
 
     from atrium_rocrate import action_problems
 
-    off_page = TWO_PAGES.replace(
-        'id="w-2" bbox="100 200 300 400"', 'id="w-2" bbox="100 200 2500 1400"'
-    ).encode("utf-8")
+    off_page = NEAR_THE_EDGE.encode("utf-8")
     r = test_client.post(
         "/rescale",
         files={"file": ("d.teitok.xml", off_page, "application/xml")},

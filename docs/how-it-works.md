@@ -200,7 +200,9 @@ instead.
 
 With the sample above, a block at `HPOS=220 VPOS=160` becomes `bbox="20 10 …"` on a `1254 × 2039` surface instead
 of `bbox="220 160 …"` on a `1654 × 2339` one. Content outside the PrintSpace (e.g. marginalia) would get negative
-coordinates; they are clamped to 0 and counted in a warning.
+coordinates, or ones past the PrintSpace's extent: such a box has no place on the cropped image, so the document
+fails (exit code `5`) instead of being written with the box moved; use `BBOX_ORIGIN=page` for such pages. A coordinate
+off by one unit, the rounding of the scale, is snapped onto the edge and noted in the TEITOK's `<change>`.
 
 $$\text{Written Coordinate} = \text{round}((\text{ALTO Coordinate} - \text{Origin}) \times \text{Scale Factor})$$
 
@@ -278,8 +280,9 @@ OntoNotes model (`<name type="PER" onto="PERSON">`), `@cnec` for the Czech CNEC 
 
 Tokens are matched to ALTO strings by sequence matching on their text, which tolerates the minor character
 variations that broke the older greedy matching. Alignment statistics (matched vs. total tokens) are printed to the
-console per document. Below 90 % a warning asks whether text and layout come from the same document version (e.g.
-ocr-postprocess's text with a flexiconv layout). A token that aligns to a page out of reading order would lose its
+console per document. Below 90 % aligned the document fails (exit code `5`), asking whether text and layout come from
+the same document version (e.g. ocr-postprocess's text with a flexiconv layout); it used to warn and write the
+unaligned tokens without their boxes. A token that aligns to a page out of reading order would lose its
 box, which belongs to another page: the document fails instead (exit code `5`), as it does when its layout source
 cannot be read in full. The TEITOK is never written with less layout than its source has. What can still go wrong
 with a valid file: [Pitfalls](reference/teitok.md#pitfalls).
