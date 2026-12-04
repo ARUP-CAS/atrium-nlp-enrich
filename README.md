@@ -112,8 +112,9 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/EMhu3X).
   ([exit codes](docs/usage.md#exit-codes)).
 - **Czech only.** Both entry points take `cs` only (`--lang`, `lang`), and the UDPipe model is
   `czech-pdt-ud-2.15-241121`. Named entities come from NameTag's general multilingual OntoNotes model, not an
-  archaeological one, so its entity types are general. The kit for annotating archaeological training data is in
-  [annotation/](annotation/README.md).
+  archaeological one, so its entity types are general. A domain NER model is an S4 item (spring 2027, D5.2) and
+  nothing is decided on it ([#7](https://github.com/ufal/atrium-nlp-enrich/issues/7)); the kit for annotating
+  archaeological training data is in [annotation/](annotation/README.md), outside the service.
 - **Positions differ in precision.** With ALTO, a word gets the box of the OCR word it is matched to. A record has
   line boxes at best, so its word boxes are estimated from the line geometry, in the record's
   coordinate space; a line whose box is only its block's (`bbox_precision: derived`, ATR text without line breaks)

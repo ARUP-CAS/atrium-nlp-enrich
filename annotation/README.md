@@ -2,6 +2,10 @@
 
 Standalone [Label Studio](https://labelstud.io/) environment and conversion utilities for building human-corrected **IOB2 training data** for domain-specific NameTag 3 models.
 
+> **Status:** research, outside the service and the AMČR pipeline. A domain NER model is an S4 item (spring 2027,
+> D5.2), and nothing is decided on it ([#7](https://github.com/ufal/atrium-nlp-enrich/issues/7)); the annotation
+> tool itself is not chosen either ([#18](https://github.com/ufal/atrium-nlp-enrich/issues/18)).
+
 The core campaign workflow consists of:
 **Tokenised Input → Pre-Annotation Conversion → Label Studio Correction → Export → IOB2 Re-alignment → NameTag 3 Model Training**.
 

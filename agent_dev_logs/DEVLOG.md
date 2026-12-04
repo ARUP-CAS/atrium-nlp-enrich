@@ -1322,3 +1322,13 @@ Documentation only; no code, test or configuration change.
   `service/openapi.json` re-exported (description only); the CONTRIBUTING row for the next release.
 * **Checks:** the suite 1141 passed, 17 skipped (max 17), coverage 84.46 %; ruff clean.
 * **Not pushed.**
+
+## 2026-12-04 — atrium-project#84, #7: docs
+
+* **Asked (the user, 12-03):** close what the audit of the open issues found (atrium-project#67 as the umbrella).
+* **Changed:** `service/README.md`'s 422 row names a `/rescale` that would put a box off its page;
+  `fix_teitok_bboxes.py`'s docstring no longer says boxes are clamped; `docs/reference/paradata.md`: one action,
+  two distributions (#84); README and `annotation/README.md`: a domain NER model is an S4 item, not decided (#7);
+  the vendored `atrium_limits.py`; the CONTRIBUTING `v2.0.2-beta` row.
+* **Tests:** 1141 passed, 17 skipped.
+* **Not pushed.**

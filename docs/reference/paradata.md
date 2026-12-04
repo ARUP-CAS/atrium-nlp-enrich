@@ -127,6 +127,12 @@ fails the call (500). `/rescale` and `/project_record` answer with their own act
 component, since no model runs. `fix_teitok_bboxes.py` writes the same action as `<doc_id>.create-action.json` next to
 each file it rewrites.
 
+**One action, two distributions.** A run that writes the record and the TEITOK file is one `CreateAction`, and in
+AMČR it belongs to the paradata of both: `paradata/atrium/document-json` and `paradata/atr/teitok-xml` (ARÚP's output
+contract of 12 November 2026, atrium-project#84). Its `result` names both outputs. This tool writes one paradata
+file per run and returns the action with each call; filing it under each distribution is the pipeline's step
+(the hub's [paradata schema](https://github.com/ufal/atrium-project/blob/main/docs/paradata_schema.md)).
+
 ## Document record schema
 
 The per-document record this tool reads and writes, `<doc_id>.document.json`, the pair of the paradata above,

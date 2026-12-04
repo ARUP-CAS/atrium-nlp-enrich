@@ -11,8 +11,8 @@ scaling, so ``--dx -297`` removes a 297-unit left margin. With ``--dpi`` the sca
 derived from the ALTO ``MeasurementUnit`` (``--unit``) instead of ``--sx/--sy``.
 
 Page by page (issue #38, C; ``api_util/page_boxes.py``): every ``<surface>`` gets *its own*
-extent scaled (they all used to get the first page's), and every box is clamped to the
-page it is on. A coordinate within one unit of the page (the rounding of the scale) is snapped onto
+extent scaled (they all used to get the first page's), and every box is kept to the page it
+is on. A coordinate within one unit of the page (the rounding of the scale) is snapped onto
 it and counted; a shift that would push a box farther below 0 or past the page edge refuses the
 file (D13): it is left as it was, with no CreateAction, and the run exits 5. It used to be clamped
 to the edge, which moved the box. A ``<change type="rescaled">`` in ``<revisionDesc>`` records what
