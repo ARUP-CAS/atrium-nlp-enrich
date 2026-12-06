@@ -85,16 +85,17 @@ for users, and each release has curated notes. CI runs on pull requests and rele
 test     ←  feature-<name>
 test     ←  bugfix-<name>
 master   ←  (humans only, after test stabilises)
-research ←  experiments; test is merged in, never the other way
+research ←  experiments; fixes from test are taken file by file, never merged
 ```
 
 ### The `research` branch
 
 `research` holds this tool's experimental work: the kit for annotating archaeological named entities to train a domain NER model (`annotation/`: the Label Studio and Doccano set-up, the label scheme and guidelines, the converters to and from NameTag's IOB2, and their tests; #7, #18). It is `test` plus those parts, with no CI, no images and no
-releases. Work there directly or by pull requests into `research`, and bring production fixes in with
-`git merge origin/test`. Nothing on `research` is merged into `test` or the default branch: a result that becomes a
-durable decision is ported by its own pull request from a branch cut from `test`. The documentation on `test`
-describes only what `test` ships. The rules are the hub's
+releases. Work there directly or by pull requests into `research`. Production fixes are taken from `test` file by file;
+never merge or rebase `test` into `research`: that replays the commit that split the tool and deletes the experimental
+files. Nothing on `research` is merged into `test` or the default branch: a result that becomes a durable decision is
+ported by its own pull request from a branch cut from `test`. The documentation on `test` describes only what `test`
+ships. The rules, and the commands for taking fixes from `test`, are the hub's
 [research branches](https://github.com/ufal/atrium-project/blob/main/docs/release_trust.md#research-branches).
 
 ### Branch Naming

@@ -1372,3 +1372,16 @@ Documentation only; no code, test or configuration change.
 * **Checks:** the meta-contract lane (`requirements-test.txt` alone): 37 passed. The test lane
   (`requirements.txt`, `requirements-test.txt`): 1126 passed, 17 skipped (`max-skips` 17), coverage 85 %.
 * **Not pushed.**
+
+## 2026-12-06 — `research` takes fixes from `test` file by file
+
+* **Found:** after #59, CONTRIBUTING says to bring fixes into `research` with `git merge origin/test`, which replays
+  #59 and deletes the annotation kit there. Recording the split first (`git merge -s ours origin/test`) does not hold
+  either: a later `git pull --rebase`, or an IDE update set to rebase, drops that merge and replays #59 the same way
+  (reproduced on a throwaway branch).
+* **Changed:** CONTRIBUTING, the `research` section and the branch diagram: fixes are taken from `test` file by file,
+  never merged or rebased; the hub's research-branches section gives the commands.
+* **Branch:** `research` is still `1bcd430`, with every file. Its first sync takes the hub pin, the record schema,
+  CONTRIBUTING and the logs by name, and keeps its own `.env.example`, `.gitignore`, README, `docs/how-it-works.md` and
+  `tests/test_docs.py`; checked on a throwaway branch: no file deleted, and a rebase afterwards changes nothing.
+* **Not pushed.**
