@@ -146,7 +146,7 @@ them:
   URI without declaring it) and use plain `@id`s.
 - **Annotation vocabularies** are those of the tools that produced them. Universal Dependencies (CoNLL-U) gives
   `upos`, `feats`, `deprel` and `head`, and the UDPipe model's own tag set gives `xpos`. The NameTag model's entity
-  labels (OntoNotes 5 by default, CNEC 2.0, or the [archaeological types](../annotation/README.md)) go in
+  labels (OntoNotes 5 by default, CNEC 2.0, or the archaeological types of a future domain model) go in
   `@onto`/`@cnec`/`@archaeo`. They are mapped to four coarse types in `@type` (`PER`, `ORG`, `LOC`, `MISC`) by
   [api_util/ner_types.py](../api_util/ner_types.py). A label no table knows becomes `type="MISC"` with the raw label
   in `@label`.

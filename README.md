@@ -113,8 +113,8 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/EMhu3X).
 - **Czech only.** Both entry points take `cs` only (`--lang`, `lang`), and the UDPipe model is
   `czech-pdt-ud-2.15-241121`. Named entities come from NameTag's general multilingual OntoNotes model, not an
   archaeological one, so its entity types are general. A domain NER model is an S4 item (spring 2027, D5.2) and
-  nothing is decided on it ([#7](https://github.com/ufal/atrium-nlp-enrich/issues/7)); the kit for annotating
-  archaeological training data is in [annotation/](annotation/README.md), outside the service.
+  nothing is decided on it ([#7](https://github.com/ufal/atrium-nlp-enrich/issues/7)); the tools for annotating
+  archaeological training data are on the `research` branch, outside the service.
 - **Positions differ in precision.** With ALTO, a word gets the box of the OCR word it is matched to. A record has
   line boxes at best, so its word boxes are estimated from the line geometry, in the record's
   coordinate space; a line whose box is only its block's (`bbox_precision: derived`, ATR text without line breaks)
@@ -137,23 +137,22 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/EMhu3X).
 
 ## Documentation
 
-| For                 | To                                                                    | Read                                                                                           |
-|---------------------|-----------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| using it            | set it up; run the service, the command line or Docker; fix boxes     | [docs/usage.md](docs/usage.md)                                                                 |
-|                     | find an output file, or what can be deleted                           | [docs/reference/outputs.md](docs/reference/outputs.md)                                         |
-|                     | look up the TEITOK structure, its composition, tools and pitfalls     | [docs/reference/teitok.md](docs/reference/teitok.md)                                           |
-|                     | read the paradata, the provenance and the record schema               | [docs/reference/paradata.md](docs/reference/paradata.md)                                       |
-|                     | see the licences and terms of the components                          | [docs/reference/licences.md](docs/reference/licences.md)                                       |
-| running the service | deploy and operate it, and read its limits and errors                 | [service/README.md](service/README.md)                                                         |
-|                     | see the API contract                                                  | [service/openapi.json](service/openapi.json)                                                   |
-|                     | set every key of `config_api.txt` and the LINDAT endpoints            | [docs/configuration.md](docs/configuration.md)                                                 |
-| judging the results | check flexiconv on a real collection                                  | [docs/evaluation/flexiconv-collection-check.md](docs/evaluation/flexiconv-collection-check.md) |
-|                     | check the TEITOK output contract (the XSD and its gate)               | [schemas/teitok/README.md](schemas/teitok/README.md)                                           |
-| changing the code   | understand the stages, the TEITOK format and the coordinates          | [docs/how-it-works.md](docs/how-it-works.md)                                                   |
-|                     | set up, test and release; find the history and the working records    | [docs/development.md](docs/development.md)                                                     |
-|                     | follow the conventions; read the release history                      | [CONTRIBUTING.md](CONTRIBUTING.md)                                                             |
-|                     | find what moved to other repositories                                 | [docs/decisions/2026-10-01-repository-split.md](docs/decisions/2026-10-01-repository-split.md) |
-|                     | annotate archaeological named entities (training data)                | [annotation/README.md](annotation/README.md)                                                   |
+| For                 | To                                                                 | Read                                                                                           |
+|---------------------|--------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
+| using it            | set it up; run the service, the command line or Docker; fix boxes  | [docs/usage.md](docs/usage.md)                                                                 |
+|                     | find an output file, or what can be deleted                        | [docs/reference/outputs.md](docs/reference/outputs.md)                                         |
+|                     | look up the TEITOK structure, its composition, tools and pitfalls  | [docs/reference/teitok.md](docs/reference/teitok.md)                                           |
+|                     | read the paradata, the provenance and the record schema            | [docs/reference/paradata.md](docs/reference/paradata.md)                                       |
+|                     | see the licences and terms of the components                       | [docs/reference/licences.md](docs/reference/licences.md)                                       |
+| running the service | deploy and operate it, and read its limits and errors              | [service/README.md](service/README.md)                                                         |
+|                     | see the API contract                                               | [service/openapi.json](service/openapi.json)                                                   |
+|                     | set every key of `config_api.txt` and the LINDAT endpoints         | [docs/configuration.md](docs/configuration.md)                                                 |
+| judging the results | check flexiconv on a real collection                               | [docs/evaluation/flexiconv-collection-check.md](docs/evaluation/flexiconv-collection-check.md) |
+|                     | check the TEITOK output contract (the XSD and its gate)            | [schemas/teitok/README.md](schemas/teitok/README.md)                                           |
+| changing the code   | understand the stages, the TEITOK format and the coordinates       | [docs/how-it-works.md](docs/how-it-works.md)                                                   |
+|                     | set up, test and release; find the history and the working records | [docs/development.md](docs/development.md)                                                     |
+|                     | follow the conventions; read the release history                   | [CONTRIBUTING.md](CONTRIBUTING.md)                                                             |
+|                     | find what moved to other repositories                              | [docs/decisions/2026-10-01-repository-split.md](docs/decisions/2026-10-01-repository-split.md) |
 
 Terms used across the tools are explained in the
 [ATRIUM glossary](https://ufal.github.io/atrium-project/glossary/). The documentation follows the ATRIUM

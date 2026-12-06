@@ -26,7 +26,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS = [
     "README.md",
     "CONTRIBUTING.md",
-    "annotation/README.md",
     "service/README.md",
     "schemas/teitok/README.md",
     "docs/usage.md",
