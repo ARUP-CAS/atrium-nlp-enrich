@@ -1,5 +1,5 @@
 # 📓 atrium-nlp-enrich — agent_dev_logs/DEVLOG.md (timeline index)
-> _NLP enrichment of OCR text lines: UDPipe, NameTag, statistical keywords, TEITOK. 2 open issues: #7 and #18 (deferred past the pilot, atrium-project#67). #42 (TEITOK layout from a born-digital record) closed 2026-10-21 after `v1.1.0-beta`–`v1.1.2-beta`; #41 closed 2026-10-13 (both pairs removed 2026-11-19). The LLM and vocabulary half left for atrium-keyword-extract on 2026-10-01 (#6 is now keyword-extract#2). **v1.2.0-beta** (2026-10-26, the CLI and the service read the same inputs) · **v1.3.0-beta** (2026-10-29, the two give the same results) · **Starting set of the pilot phase: v1.3.3-beta** (`b0e80ca`, 2026-11-04; immutable, with `images.json`; atrium-project#77) · **v1.3.4-beta** (11-06, the Galaxy entry point) · **v2.0.0-beta** (2026-11-28, `328da74`: record 2.0, layout from the record, atrium-project#84's decision 1; immutable, with `images.json`). `test` = `master` = the tag. Hub workflows pinned to `ff0a8ea` (`v1`). Latest entry: 2026-11-28 (v2.0.0-beta released). **v1.1.0-beta** (2026-10-18, `9c126a5`) was published mutable, and its tag name was used once before, on 10-09. Immutable releases are on since 2026-10-19 (atrium-project#72): `v1.1.1-beta` is the first. TEITOK work is coordinated in [`plans/teitok_conformance_plan.md`](plans/teitok_conformance_plan.md)._
+> _NLP enrichment of OCR text lines: UDPipe, NameTag, statistical keywords, TEITOK. 2 open issues: #7 and #18 (deferred past the pilot, atrium-project#67). #42 (TEITOK layout from a born-digital record) closed 2026-10-21 after `v1.1.0-beta`–`v1.1.2-beta`; #41 closed 2026-10-13 (both pairs removed 2026-11-19). The LLM and vocabulary half left for atrium-keyword-extract on 2026-10-01 (#6 is now keyword-extract#2). **v1.2.0-beta** (2026-10-26, the CLI and the service read the same inputs) · **v1.3.0-beta** (2026-10-29, the two give the same results) · **Starting set of the pilot phase: v1.3.3-beta** (`b0e80ca`, 2026-11-04; immutable, with `images.json`; atrium-project#77) · **v1.3.4-beta** (11-06, the Galaxy entry point) · **v2.0.0-beta** (2026-11-28, `328da74`: record 2.0, layout from the record, atrium-project#84's decision 1; immutable, with `images.json`). Then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `3aa093d`: the research split (#59) and its docs commit, unreleased until 2.1.0-beta; `master` = `5b67e3a` (#59) catches up with the release pull request. `research` holds the annotation kit and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`). Latest entry: 2026-12-06 (before 2.1.0-beta: the kit linked; not pushed). **v1.1.0-beta** (2026-10-18, `9c126a5`) was published mutable, and its tag name was used once before, on 10-09. Immutable releases are on since 2026-10-19 (atrium-project#72): `v1.1.1-beta` is the first. TEITOK work is coordinated in [`plans/teitok_conformance_plan.md`](plans/teitok_conformance_plan.md)._
 > _Per-issue detail: `digests/{id}.digest.md` · `plans/{id}.plan.md` · `issues/` exports (source of truth). The #6 saga (April→September) is condensed below; its full record moved with the issue to atrium-keyword-extract (`agent_dev_logs/digests/2.digest.md`). Cross-repo/hub history lives in `ufal/atrium-project/agent_dev_logs/DEVLOG.md` (deduplicated out of this file)._
 
 ## 2026-04-17
@@ -1384,4 +1384,18 @@ Documentation only; no code, test or configuration change.
 * **Branch:** `research` is still `1bcd430`, with every file. Its first sync takes the hub pin, the record schema,
   CONTRIBUTING and the logs by name, and keeps its own `.env.example`, `.gitignore`, README, `docs/how-it-works.md` and
   `tests/test_docs.py`; checked on a throwaway branch: no file deleted, and a rebase afterwards changes nothing.
+* **Not pushed.**
+
+## 2026-12-06 — before 2.1.0-beta: the annotation kit linked where it is
+
+* **Asked (the user, 12-06):** review `test`, `master` and `research` and close the gaps before 2.1.0-beta; `research`
+  never tracks `test` and takes the files `test` updated by name at each tag release.
+* **Found:** #59 merged; `test` = `3aa093d` (with the docs commit after it), `master` = `5b67e3a` (the release pull
+  request closes the gap); `research` (`c767c1f`) synced from `3aa093d` by file, no file lost, no old pin. Nothing in
+  the repository linked the kit on `research`; digest 18 still said the kit's housekeeping was "on `test`".
+* **Docs:** the README's "On the `research` branch" section links the kit and its guidelines; the `v2.1.0-beta` row
+  links the branch; CONTRIBUTING's research section says how it is synced.
+* **Logs:** Status lines in digests 7 and 18; refresh notes in plans 7 and 18.
+* **The sync at each tag:** the pull request carries this repository's script, rehearsed with this branch standing in
+  for `v2.1.0-beta`.
 * **Not pushed.**

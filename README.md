@@ -114,7 +114,7 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/EMhu3X).
   `czech-pdt-ud-2.15-241121`. Named entities come from NameTag's general multilingual OntoNotes model, not an
   archaeological one, so its entity types are general. A domain NER model is an S4 item (spring 2027, D5.2) and
   nothing is decided on it ([#7](https://github.com/ufal/atrium-nlp-enrich/issues/7)); the tools for annotating
-  archaeological training data are on the `research` branch, outside the service.
+  archaeological training data are on the `research` branch, outside the service (below).
 - **Positions differ in precision.** With ALTO, a word gets the box of the OCR word it is matched to. A record has
   line boxes at best, so its word boxes are estimated from the line geometry, in the record's
   coordinate space; a line whose box is only its block's (`bbox_precision: derived`, ATR text without line breaks)
@@ -134,6 +134,14 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/EMhu3X).
   ([importing into a TEITOK project](docs/usage.md#importing-into-a-teitok-project)).
 - **Not evaluated here.** The tests check the pipeline, the formats and the contracts, not the accuracy of UDPipe or
   NameTag on archival documents, so a person checks the annotation that matters.
+
+## On the `research` branch
+
+The kit for annotating archaeological named entities, to train a domain NER model (#7, #18), left this tool's
+releases in 2.1.0-beta. It is on the [`research` branch](https://github.com/ufal/atrium-nlp-enrich/tree/research), which
+has no CI, images or releases ([CONTRIBUTING](CONTRIBUTING.md#the-research-branch) says how it is kept in step):
+[`annotation/`](https://github.com/ufal/atrium-nlp-enrich/tree/research/annotation), with the Label Studio and Doccano set-up, the label scheme, the
+[guidelines](https://github.com/ufal/atrium-nlp-enrich/blob/research/annotation/GUIDELINES.md), the converters to and from NameTag's IOB2, and their tests.
 
 ## Documentation
 
