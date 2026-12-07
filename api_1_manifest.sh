@@ -29,7 +29,7 @@ fi
 # ── paradata: start ───────────────────────────────────────────────────────────
 PARA_STATE=$(python3 atrium_paradata.py start \
     --program nlp-enrich \
-    --paradata-dir "${OUTPUT_DIR}/paradata" \
+    --paradata-dir "${PARADATA_DIR:-${OUTPUT_DIR}/paradata}" \
     --output-types tsv \
     --config \
         "script=api_1_manifest" \

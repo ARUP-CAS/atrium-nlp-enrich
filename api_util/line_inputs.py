@@ -340,7 +340,7 @@ def write_table(rows: Iterable[Dict[str, Any]], path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     max_page = 0
     with open(path, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.writer(fh)
+        writer = csv.writer(fh, lineterminator="\n")
         writer.writerow(TABLE_COLUMNS)
         for r in rows:
             text = (r.get("text") or "").strip()

@@ -4,13 +4,13 @@
   "pipeline": "nlp-enrich",
   "method": "",
   "repository": "https://github.com/ufal/atrium-nlp-enrich",
-  "tool_version": "v2.0.0-beta",
+  "tool_version": "v2.0.2-beta",
   "docker_image": "",
-  "runner_ref": "f6755d97fdd9bbb0c6ea60f7fd66de378eeb031a",
+  "runner_ref": "79b844d253ee00c97f9fb992ffefb844cf3f704d",
   "request_id": "",
-  "python_version": "3.11.4 (main, Jul 26 2023, 14:53:35) [GCC 11.3.0]",
-  "run_id": "261128-110711",
-  "run_uuid": "urn:uuid:f788c777-fc5a-474a-9896-c9deb5313f7d",
+  "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
+  "run_id": "261207-100629",
+  "run_uuid": "urn:uuid:8012c0ec-a1ef-46db-bb45-b7e2af5bdbfb",
   "run_agent": "",
   "action_status": "completed",
   "stage_count": 4,
@@ -20,11 +20,11 @@
       "program": "nlp-enrich",
       "script": "api_1_manifest",
       "method": null,
-      "run_id": "261128-110701",
-      "run_uuid": "urn:uuid:e9b7682a-5190-457b-9b44-ebb6720fa94e",
+      "run_id": "261207-100617",
+      "run_uuid": "urn:uuid:bbb470f4-01fe-46fb-9ea1-9687adc04483",
       "action_status": "completed",
       "repository": "https://github.com/ufal/atrium-nlp-enrich",
-      "tool_version": "v2.0.0-beta",
+      "tool_version": "v2.0.2-beta",
       "docker_image": "",
       "inputs": [
         {
@@ -83,9 +83,9 @@
       "output_formats": {
         "tsv": 3
       },
-      "start_time": "2026-11-28T11:07:01.652487+00:00",
-      "end_time": "2026-11-28T11:07:02.830140+00:00",
-      "duration_seconds": 1.178,
+      "start_time": "2026-12-07T10:06:17.356683+00:00",
+      "end_time": "2026-12-07T10:06:18.157391+00:00",
+      "duration_seconds": 0.801,
       "input_files_total": 3,
       "successfully_processed": 3,
       "skipped_files": 0
@@ -95,11 +95,11 @@
       "program": "nlp-enrich",
       "script": "api_2_udp",
       "method": null,
-      "run_id": "261128-110702",
-      "run_uuid": "urn:uuid:e5e1649c-1450-4121-a282-0e5006ae5a5b",
+      "run_id": "261207-100618",
+      "run_uuid": "urn:uuid:85b6abd6-d65d-4a6c-b1d3-780353e97ab7",
       "action_status": "completed",
       "repository": "https://github.com/ufal/atrium-nlp-enrich",
-      "tool_version": "v2.0.0-beta",
+      "tool_version": "v2.0.2-beta",
       "docker_image": "",
       "inputs": [
         {
@@ -173,9 +173,9 @@
       "output_formats": {
         "conllu": 3
       },
-      "start_time": "2026-11-28T11:07:02.922548+00:00",
-      "end_time": "2026-11-28T11:07:06.270971+00:00",
-      "duration_seconds": 3.348,
+      "start_time": "2026-12-07T10:06:18.455784+00:00",
+      "end_time": "2026-12-07T10:06:22.762203+00:00",
+      "duration_seconds": 4.306,
       "input_files_total": 3,
       "successfully_processed": 3,
       "skipped_files": 0
@@ -185,11 +185,11 @@
       "program": "nlp-enrich",
       "script": "api_3_nt",
       "method": null,
-      "run_id": "261128-110706",
-      "run_uuid": "urn:uuid:7cf9b783-2a5c-4a9e-8369-1f8d215d4ffd",
+      "run_id": "261207-100622",
+      "run_uuid": "urn:uuid:9aaace2e-0b26-4859-8867-f03faeb9f8c0",
       "action_status": "completed",
       "repository": "https://github.com/ufal/atrium-nlp-enrich",
-      "tool_version": "v2.0.0-beta",
+      "tool_version": "v2.0.2-beta",
       "docker_image": "",
       "inputs": [
         {
@@ -198,13 +198,13 @@
           "stored": false
         },
         {
-          "name": "CTX000000001.conllu",
-          "sha512": "a447a04607106949e202951b2a4a66d8715d327d0b3476b51ffc0f80bc12d531903dfedb0c2b2361fbfcdf332530bca855162aeeae9bfe2fab52b7b02557bc2a",
+          "name": "CTX000000002.conllu",
+          "sha512": "a321e2f2acd09b2b3956e51fff9ce742df69a947cbebfdcf861b86f5e6337c08ad9ea8bac8467e9577427f4f879938f08c33a11f8fb3b3998a5dde91f7801d98",
           "stored": false
         },
         {
-          "name": "CTX000000002.conllu",
-          "sha512": "a321e2f2acd09b2b3956e51fff9ce742df69a947cbebfdcf861b86f5e6337c08ad9ea8bac8467e9577427f4f879938f08c33a11f8fb3b3998a5dde91f7801d98",
+          "name": "CTX000000001.conllu",
+          "sha512": "a447a04607106949e202951b2a4a66d8715d327d0b3476b51ffc0f80bc12d531903dfedb0c2b2361fbfcdf332530bca855162aeeae9bfe2fab52b7b02557bc2a",
           "stored": false
         }
       ],
@@ -212,16 +212,6 @@
         {
           "name": "CTX000000003-1.tsv",
           "sha512": "f9292d207d69a01f529c9cb2507135147eaaa7e190e8f1d7736c4dfeb4c4f878061cf50b4ac41b01febae35b25b5b0881ff91266824486a28d7a42522b31e398",
-          "stored": false
-        },
-        {
-          "name": "CTX000000001-1.tsv",
-          "sha512": "d653b5e4cae22abdf9e09f670f110730dc4eed2778a9f8a38f9332f0e5ac57496de2c80e39e1cce1a6defb21166b70e7b1fdf107d234deb7defae43bdefd8e9a",
-          "stored": false
-        },
-        {
-          "name": "CTX000000001-2.tsv",
-          "sha512": "13b178a912d68e543d46713392cd4886db6f82bcf71dac4d9cadbd4f8fa25dbd79696ff2accf14c6052a6521613aace3f08fa93eaf023e4ed035600c5d2d81e3",
           "stored": false
         },
         {
@@ -243,14 +233,24 @@
           "name": "CTX000000002-4.tsv",
           "sha512": "142e469e940b76eb17a757e6da4403b70b02c906c82605540c7efcdb72cc8f312cbb3ae5f035680a960f6775f5c51e33fee88e341b44f39540a60f2232471288",
           "stored": false
+        },
+        {
+          "name": "CTX000000001-1.tsv",
+          "sha512": "d653b5e4cae22abdf9e09f670f110730dc4eed2778a9f8a38f9332f0e5ac57496de2c80e39e1cce1a6defb21166b70e7b1fdf107d234deb7defae43bdefd8e9a",
+          "stored": false
+        },
+        {
+          "name": "CTX000000001-2.tsv",
+          "sha512": "13b178a912d68e543d46713392cd4886db6f82bcf71dac4d9cadbd4f8fa25dbd79696ff2accf14c6052a6521613aace3f08fa93eaf023e4ed035600c5d2d81e3",
+          "stored": false
         }
       ],
       "output_formats": {
         "tsv": 7
       },
-      "start_time": "2026-11-28T11:07:06.353682+00:00",
-      "end_time": "2026-11-28T11:07:08.225184+00:00",
-      "duration_seconds": 1.872,
+      "start_time": "2026-12-07T10:06:22.838573+00:00",
+      "end_time": "2026-12-07T10:06:27.400207+00:00",
+      "duration_seconds": 4.562,
       "input_files_total": 3,
       "successfully_processed": 7,
       "skipped_files": 0
@@ -260,11 +260,11 @@
       "program": "nlp-enrich",
       "script": "api_4_stats",
       "method": null,
-      "run_id": "261128-110708",
-      "run_uuid": "urn:uuid:74e4cb92-976c-4c48-9c88-22b181b2ce96",
+      "run_id": "261207-100627",
+      "run_uuid": "urn:uuid:3374f90b-7397-4b67-b532-8e3c3cb57d7d",
       "action_status": "completed",
       "repository": "https://github.com/ufal/atrium-nlp-enrich",
-      "tool_version": "v2.0.0-beta",
+      "tool_version": "v2.0.2-beta",
       "docker_image": "",
       "inputs": [
         {
@@ -285,31 +285,6 @@
         {
           "name": "CTX000000003.alto.xml",
           "sha512": "4e2560c56e94ac95f77ee6dff44e956e812a33665b9007fb64bcc6a75706012cf75f86a12098d1f6e6459dbd3797359c65a6e7c11b43264f81174aa46f1084fa",
-          "stored": false
-        },
-        {
-          "name": "CTX000000001.conllu",
-          "sha512": "a447a04607106949e202951b2a4a66d8715d327d0b3476b51ffc0f80bc12d531903dfedb0c2b2361fbfcdf332530bca855162aeeae9bfe2fab52b7b02557bc2a",
-          "stored": false
-        },
-        {
-          "name": "CTX000000001-1.tsv",
-          "sha512": "d653b5e4cae22abdf9e09f670f110730dc4eed2778a9f8a38f9332f0e5ac57496de2c80e39e1cce1a6defb21166b70e7b1fdf107d234deb7defae43bdefd8e9a",
-          "stored": false
-        },
-        {
-          "name": "CTX000000001-2.tsv",
-          "sha512": "13b178a912d68e543d46713392cd4886db6f82bcf71dac4d9cadbd4f8fa25dbd79696ff2accf14c6052a6521613aace3f08fa93eaf023e4ed035600c5d2d81e3",
-          "stored": false
-        },
-        {
-          "name": "CTX000000001.rows.tsv",
-          "sha512": "ff8e900675c9868333129f44c1962723b5baf350c76da5c46c45ec5e09fb6147b5c778093b975e6f3fbdf80b72c94b75372209e03a7b9aa1759bc9ce816f116f",
-          "stored": false
-        },
-        {
-          "name": "CTX000000001.alto.xml",
-          "sha512": "bae39af8eb1c8d0d65c521a5ea580ce74de62b1290c32573ec1639aeac9fe73b81f5e70865c7f8d36c0732f18701c037a844db6d6d62ca032ed52ddf9a7df67d",
           "stored": false
         },
         {
@@ -346,12 +321,37 @@
           "name": "CTX000000002.alto.xml",
           "sha512": "5ca76cbce1e50a29dc9b01c8440b089cd9805e92537f8bd2d9590491618f0f8a19fc31ec8b67b84fa6242f33743da6a2be70c654c93be57110444a072716ae6c",
           "stored": false
+        },
+        {
+          "name": "CTX000000001.conllu",
+          "sha512": "a447a04607106949e202951b2a4a66d8715d327d0b3476b51ffc0f80bc12d531903dfedb0c2b2361fbfcdf332530bca855162aeeae9bfe2fab52b7b02557bc2a",
+          "stored": false
+        },
+        {
+          "name": "CTX000000001-1.tsv",
+          "sha512": "d653b5e4cae22abdf9e09f670f110730dc4eed2778a9f8a38f9332f0e5ac57496de2c80e39e1cce1a6defb21166b70e7b1fdf107d234deb7defae43bdefd8e9a",
+          "stored": false
+        },
+        {
+          "name": "CTX000000001-2.tsv",
+          "sha512": "13b178a912d68e543d46713392cd4886db6f82bcf71dac4d9cadbd4f8fa25dbd79696ff2accf14c6052a6521613aace3f08fa93eaf023e4ed035600c5d2d81e3",
+          "stored": false
+        },
+        {
+          "name": "CTX000000001.rows.tsv",
+          "sha512": "ff8e900675c9868333129f44c1962723b5baf350c76da5c46c45ec5e09fb6147b5c778093b975e6f3fbdf80b72c94b75372209e03a7b9aa1759bc9ce816f116f",
+          "stored": false
+        },
+        {
+          "name": "CTX000000001.alto.xml",
+          "sha512": "bae39af8eb1c8d0d65c521a5ea580ce74de62b1290c32573ec1639aeac9fe73b81f5e70865c7f8d36c0732f18701c037a844db6d6d62ca032ed52ddf9a7df67d",
+          "stored": false
         }
       ],
       "outputs": [
         {
           "name": "atr/teitok-xml",
-          "sha512": "038530f69a257537faa701a36a70c60bf226cb945f79f63f5757ccb275614a6bc9f7c82731a23a6c077aee2de45b220519a840cca10394590e4b0706e1f6d156",
+          "sha512": "0b5e432b45279e802149fa0351f4f606da0aa0fdaa6e34e842ca6ca308592286f7ee87e1beb604b8c640cede1ad6edd3edd9c72ca3af22c96d614798c5a46bab",
           "media_type": "application/xml",
           "stored": true
         },
@@ -362,28 +362,12 @@
         },
         {
           "name": "CTX000000003.csv",
-          "sha512": "41c2955cf7e188d5838f63e80abc990f6492242f19e5824ede10cca0819d1a80fc9abf6699ef6989dc1a434d7d563dae775cc79999f5740f732da82cdb3ecc78",
+          "sha512": "93dfecb978cbfd955deb06254b709185b026369301c9d49f949fa89cf0dec78b297a3381ff7e66d2281cb62021bfcda9d7f78785bd11fdc350f39b8f8297445e",
           "stored": false
         },
         {
           "name": "atr/teitok-xml",
-          "sha512": "cbd048ffc525e83246c93aceae1c6ba3dab3342f3aa2fe9da11854db85c888009dbb49b9cfffadee712dfcdd8cf71e69014009ccbe925027dca84ecf9eb91c66",
-          "media_type": "application/xml",
-          "stored": true
-        },
-        {
-          "name": "CTX000000001.conllu",
-          "sha512": "127fcb8c0c784516276da6ec9264f8a1a169fde9eef321ac106501dec858a8e976143ef615a922e81cfb15e1549c2c0c2707e4cef1581a045f400909d6d284b2",
-          "stored": false
-        },
-        {
-          "name": "CTX000000001.csv",
-          "sha512": "445ec334b3911f960d0056aebacc56e251fef924cabcd5ec78f622188d833885f892aff7f3667623ad2118dba8538713ae281de5366096d5fe4abf1573381f18",
-          "stored": false
-        },
-        {
-          "name": "atr/teitok-xml",
-          "sha512": "8b7028c77b87fc04dbd2f9f137a94580a3567c603e3db92181fb7dadf724d4e3cede32d5c1a16f617287754fff9667a7504f3dab4825b7459422d158a2f830c4",
+          "sha512": "fb12ec18aff9fa01094b453c94101d26781cb5c4f5baca286806c0a340e6138003e82a7ea73fdd3eac7ca41020143b6afe895767b972b8a14158cec376271f84",
           "media_type": "application/xml",
           "stored": true
         },
@@ -394,12 +378,28 @@
         },
         {
           "name": "CTX000000002.csv",
-          "sha512": "04db9dc7e0261dec3b95fc394edac0f333a673d18605d35e6297779492698852c3dacc47cfceb901fbc411128ed38b32af28ec0f4b65797f0316e1da01419588",
+          "sha512": "e296a633ea317d67e46a4cc2a4d1b0af655348f5f6ff8727a5cf536356e2a4ced4b57479e414ffc242103e12c2033b9e1d1cf68b2c96811f8b0655cf29a72f4c",
+          "stored": false
+        },
+        {
+          "name": "atr/teitok-xml",
+          "sha512": "7a54eb8210b03fd0b370100860ef017d9422a4f1a77673aa426f6e95ca125d048feb9b5b3ea21b6fc74707fa29bd3d6c87f77f91870d5ea3ef212d1cd44fa175",
+          "media_type": "application/xml",
+          "stored": true
+        },
+        {
+          "name": "CTX000000001.conllu",
+          "sha512": "127fcb8c0c784516276da6ec9264f8a1a169fde9eef321ac106501dec858a8e976143ef615a922e81cfb15e1549c2c0c2707e4cef1581a045f400909d6d284b2",
+          "stored": false
+        },
+        {
+          "name": "CTX000000001.csv",
+          "sha512": "72a6a4968ad2521dd3f293d075a9739d5a0535d9996d6281885be64bc3788df2fc8577f9cdf6cfd922a00946da6d065fd73e36bcaa0eda42909d728a22337f19",
           "stored": false
         },
         {
           "name": "summary_ne_counts.csv",
-          "sha512": "56194bb1d9ec3fa06c3e39dc9080de4910bd4c998b89987afdea7c1ec545981ea9bb38ab183146e10f8971e116f256ece1df5c02aff9cd725f14ab5977f0fcdb",
+          "sha512": "7771c06717091b727962d38b55baf961074b6e36ae35d054f8b64aa447d33334a06a1bebe049d8df5173aa799c6f408961fc3e000e9341826abfe90de519325b",
           "stored": false
         }
       ],
@@ -408,9 +408,9 @@
         "conllu": 3,
         "xml": 3
       },
-      "start_time": "2026-11-28T11:07:08.317121+00:00",
-      "end_time": "2026-11-28T11:07:11.628506+00:00",
-      "duration_seconds": 3.311,
+      "start_time": "2026-12-07T10:06:27.465296+00:00",
+      "end_time": "2026-12-07T10:06:29.505791+00:00",
+      "duration_seconds": 2.04,
       "input_files_total": 3,
       "successfully_processed": 3,
       "skipped_files": 0
@@ -434,9 +434,9 @@
       "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/"
     }
   ],
-  "start_time": "2026-11-28T11:07:01.652487+00:00",
-  "end_time": "2026-11-28T11:07:11.628506+00:00",
-  "total_duration_seconds": 9.709,
+  "start_time": "2026-12-07T10:06:17.356683+00:00",
+  "end_time": "2026-12-07T10:06:29.505791+00:00",
+  "total_duration_seconds": 11.709,
   "statistics": {
     "stages_total": 4,
     "input_files_total": 3,
@@ -446,5 +446,5 @@
   "skipped_files_detail": [],
   "limits": [],
   "skipped_stages": [],
-  "merged_at": "2026-11-28T11:07:11.647054+00:00"
+  "merged_at": "2026-12-07T10:06:29.524141+00:00"
 }

@@ -1,0 +1,194 @@
+{
+  "schema_version": "3.0",
+  "program": "nlp-enrich",
+  "tool_version": "v2.0.2-beta",
+  "repository": "https://github.com/ufal/atrium-nlp-enrich",
+  "runner_ref": "79b844d253ee00c97f9fb992ffefb844cf3f704d",
+  "docker_image": "",
+  "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
+  "run_id": "261207-100627",
+  "run_uuid": "urn:uuid:3374f90b-7397-4b67-b532-8e3c3cb57d7d",
+  "run_agent": "",
+  "action_status": "completed",
+  "start_time": "2026-12-07T10:06:27.465296+00:00",
+  "end_time": "2026-12-07T10:06:29.505791+00:00",
+  "duration_seconds": 2.04,
+  "config": {
+    "script": "api_4_stats",
+    "save_conllu_ne": "true",
+    "save_csv": "true",
+    "save_teitok": "true",
+    "dpi": "",
+    "alto_dpi": "",
+    "bbox_origin": "page",
+    "regenerate_teitok": "false",
+    "flexiconv_annotate": "false"
+  },
+  "parameters": {},
+  "inputs": [
+    {
+      "name": "CTX000000003.conllu",
+      "sha512": "cf53880405d27817a38a6d51da512431bd8fd747635fc2bef62b1e8e005ff9389cd5e075da9329f3a2ce0d7384e64656a6405d624ffadf5a5d2f5d3d34c5a3b2",
+      "stored": false
+    },
+    {
+      "name": "CTX000000003-1.tsv",
+      "sha512": "f9292d207d69a01f529c9cb2507135147eaaa7e190e8f1d7736c4dfeb4c4f878061cf50b4ac41b01febae35b25b5b0881ff91266824486a28d7a42522b31e398",
+      "stored": false
+    },
+    {
+      "name": "CTX000000003.rows.tsv",
+      "sha512": "af19da50574708fa80b26ed82406e1b4aba541e0c7f90d58ff40bf1187c74a9c28616f6a4204e9be17e6e65c18951ceb6fec663ec49d872fe839db4ed645a202",
+      "stored": false
+    },
+    {
+      "name": "CTX000000003.alto.xml",
+      "sha512": "4e2560c56e94ac95f77ee6dff44e956e812a33665b9007fb64bcc6a75706012cf75f86a12098d1f6e6459dbd3797359c65a6e7c11b43264f81174aa46f1084fa",
+      "stored": false
+    },
+    {
+      "name": "CTX000000002.conllu",
+      "sha512": "a321e2f2acd09b2b3956e51fff9ce742df69a947cbebfdcf861b86f5e6337c08ad9ea8bac8467e9577427f4f879938f08c33a11f8fb3b3998a5dde91f7801d98",
+      "stored": false
+    },
+    {
+      "name": "CTX000000002-1.tsv",
+      "sha512": "c91b37bb764bb001a51a9807225739b491935660e15c3d6b97a23ec23f424258d9dbc91fb45ca61adc8471752fa7176a274336ea8eb410a27991fa33933a3065",
+      "stored": false
+    },
+    {
+      "name": "CTX000000002-2.tsv",
+      "sha512": "37157ba6981143947d6bb911f2165bc8e005dd9186578be78ca3e9b58aa9b0397b2c6053d8bba4bfad7dece2e3d3e95881f3c085bba40a0a22594078330fc1d9",
+      "stored": false
+    },
+    {
+      "name": "CTX000000002-3.tsv",
+      "sha512": "0283f842bfb945879cc87477f2390a24769fb3412eedeb39359789fddf89e66729129d5eb042705d9b2de00059d49df35e409c367552fac6b5929b62f39a6db7",
+      "stored": false
+    },
+    {
+      "name": "CTX000000002-4.tsv",
+      "sha512": "142e469e940b76eb17a757e6da4403b70b02c906c82605540c7efcdb72cc8f312cbb3ae5f035680a960f6775f5c51e33fee88e341b44f39540a60f2232471288",
+      "stored": false
+    },
+    {
+      "name": "CTX000000002.rows.tsv",
+      "sha512": "395b0096c7a1362a52eedccc32964a5e5eb748249ae5d7ed02cab4024e1210d325843a6bb70dd21b5616bb21d3dc10923fd35e007f6f305814a5703f00098c28",
+      "stored": false
+    },
+    {
+      "name": "CTX000000002.alto.xml",
+      "sha512": "5ca76cbce1e50a29dc9b01c8440b089cd9805e92537f8bd2d9590491618f0f8a19fc31ec8b67b84fa6242f33743da6a2be70c654c93be57110444a072716ae6c",
+      "stored": false
+    },
+    {
+      "name": "CTX000000001.conllu",
+      "sha512": "a447a04607106949e202951b2a4a66d8715d327d0b3476b51ffc0f80bc12d531903dfedb0c2b2361fbfcdf332530bca855162aeeae9bfe2fab52b7b02557bc2a",
+      "stored": false
+    },
+    {
+      "name": "CTX000000001-1.tsv",
+      "sha512": "d653b5e4cae22abdf9e09f670f110730dc4eed2778a9f8a38f9332f0e5ac57496de2c80e39e1cce1a6defb21166b70e7b1fdf107d234deb7defae43bdefd8e9a",
+      "stored": false
+    },
+    {
+      "name": "CTX000000001-2.tsv",
+      "sha512": "13b178a912d68e543d46713392cd4886db6f82bcf71dac4d9cadbd4f8fa25dbd79696ff2accf14c6052a6521613aace3f08fa93eaf023e4ed035600c5d2d81e3",
+      "stored": false
+    },
+    {
+      "name": "CTX000000001.rows.tsv",
+      "sha512": "ff8e900675c9868333129f44c1962723b5baf350c76da5c46c45ec5e09fb6147b5c778093b975e6f3fbdf80b72c94b75372209e03a7b9aa1759bc9ce816f116f",
+      "stored": false
+    },
+    {
+      "name": "CTX000000001.alto.xml",
+      "sha512": "bae39af8eb1c8d0d65c521a5ea580ce74de62b1290c32573ec1639aeac9fe73b81f5e70865c7f8d36c0732f18701c037a844db6d6d62ca032ed52ddf9a7df67d",
+      "stored": false
+    }
+  ],
+  "outputs": [
+    {
+      "name": "atr/teitok-xml",
+      "sha512": "0b5e432b45279e802149fa0351f4f606da0aa0fdaa6e34e842ca6ca308592286f7ee87e1beb604b8c640cede1ad6edd3edd9c72ca3af22c96d614798c5a46bab",
+      "media_type": "application/xml",
+      "stored": true
+    },
+    {
+      "name": "CTX000000003.conllu",
+      "sha512": "5bd1320415c0a73a7c8ae3d10e2b21ebf05c862c37a1711194ecc9233b38f60ee5399aece5a87c73ff4107d6624831ce6b03e888e6205b955046d31d67fb27d0",
+      "stored": false
+    },
+    {
+      "name": "CTX000000003.csv",
+      "sha512": "93dfecb978cbfd955deb06254b709185b026369301c9d49f949fa89cf0dec78b297a3381ff7e66d2281cb62021bfcda9d7f78785bd11fdc350f39b8f8297445e",
+      "stored": false
+    },
+    {
+      "name": "atr/teitok-xml",
+      "sha512": "fb12ec18aff9fa01094b453c94101d26781cb5c4f5baca286806c0a340e6138003e82a7ea73fdd3eac7ca41020143b6afe895767b972b8a14158cec376271f84",
+      "media_type": "application/xml",
+      "stored": true
+    },
+    {
+      "name": "CTX000000002.conllu",
+      "sha512": "54476e03f83f93ccec7f8694d08cbd5341b9a063149a7d8390f59cb9a969338517299ee718cb0ba822e6e81bc4365dd487123990d7e1be4463ebb282fa8852a3",
+      "stored": false
+    },
+    {
+      "name": "CTX000000002.csv",
+      "sha512": "e296a633ea317d67e46a4cc2a4d1b0af655348f5f6ff8727a5cf536356e2a4ced4b57479e414ffc242103e12c2033b9e1d1cf68b2c96811f8b0655cf29a72f4c",
+      "stored": false
+    },
+    {
+      "name": "atr/teitok-xml",
+      "sha512": "7a54eb8210b03fd0b370100860ef017d9422a4f1a77673aa426f6e95ca125d048feb9b5b3ea21b6fc74707fa29bd3d6c87f77f91870d5ea3ef212d1cd44fa175",
+      "media_type": "application/xml",
+      "stored": true
+    },
+    {
+      "name": "CTX000000001.conllu",
+      "sha512": "127fcb8c0c784516276da6ec9264f8a1a169fde9eef321ac106501dec858a8e976143ef615a922e81cfb15e1549c2c0c2707e4cef1581a045f400909d6d284b2",
+      "stored": false
+    },
+    {
+      "name": "CTX000000001.csv",
+      "sha512": "72a6a4968ad2521dd3f293d075a9739d5a0535d9996d6281885be64bc3788df2fc8577f9cdf6cfd922a00946da6d065fd73e36bcaa0eda42909d728a22337f19",
+      "stored": false
+    },
+    {
+      "name": "summary_ne_counts.csv",
+      "sha512": "7771c06717091b727962d38b55baf961074b6e36ae35d054f8b64aa447d33334a06a1bebe049d8df5173aa799c6f408961fc3e000e9341826abfe90de519325b",
+      "stored": false
+    }
+  ],
+  "components": [
+    {
+      "name": "nametag3_models",
+      "license": "CC BY-NC-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+    },
+    {
+      "name": "udpipe2_models",
+      "license": "CC BY-NC-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+    }
+  ],
+  "statistics": {
+    "input_files_total": 3,
+    "successfully_processed": 3,
+    "skipped_files": 0,
+    "output_counts_by_type": {
+      "csv": 3,
+      "conllu": 3,
+      "xml": 3
+    },
+    "performance_per_minute": {
+      "csv": 88.2139,
+      "conllu": 88.2139,
+      "xml": 88.2139
+    }
+  },
+  "skipped_files_detail": [],
+  "limits": []
+}

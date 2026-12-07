@@ -6,7 +6,7 @@ source "${ATRIUM_CONFIG:-config_api.txt}"
 
 PARA_STATE=$(python3 atrium_paradata.py start \
     --program nlp-enrich \
-    --paradata-dir "${OUTPUT_DIR}/paradata" \
+    --paradata-dir "${PARADATA_DIR:-${OUTPUT_DIR}/paradata}" \
     --output-types conllu \
     --config \
         "script=api_2_udp" \

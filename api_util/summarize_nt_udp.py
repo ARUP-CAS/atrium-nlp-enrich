@@ -366,7 +366,9 @@ def write_document_csv(rows, out_path):
     # An error is raised, never printed and passed over (D13): the caller fails the document.
     try:
         with open(out_path, "w", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=header, quoting=csv.QUOTE_ALL, quotechar='"')
+            writer = csv.DictWriter(
+                f, fieldnames=header, quoting=csv.QUOTE_ALL, quotechar='"', lineterminator="\n"
+            )
             writer.writeheader()
             writer.writerows(rows)
     except BaseException:
@@ -481,7 +483,7 @@ def _write_summary_rows_from_data(doc_name, entities_by_page, summary_csv_path):
     # An error is raised, never printed and passed over: the summary (the service's `ne_summary`)
     # is not left without the document's rows in a run that succeeds (D13, atrium-project#84).
     with open(summary_csv_path, "a", newline="", encoding="utf-8-sig") as fh:
-        w = csv.writer(fh, quoting=csv.QUOTE_ALL, quotechar='"')
+        w = csv.writer(fh, quoting=csv.QUOTE_ALL, quotechar='"', lineterminator="\n")
         if write_header:
             header = ["file", "page"] + [
                 x for i in range(1, top_n + 1) for x in (f"ne{i}", f"type{i}", f"cnt-{i}")

@@ -89,10 +89,10 @@ Example output directories:
 * [manifest.tsv](../../data_samples/manifest.tsv), with **file**, **page** (count) and **path** columns, one row per
   document of the sample run.
 
-All of them come from one run of the default configuration of release 2.0.0-beta on LINDAT (UDPipe
-`czech-pdt-ud-2.15-241121`, NameTag `nametag3-multilingual-onto-260521`, so OntoNotes labels throughout); its
-paradata are in `data_samples/paradata/`, with the run summary under that release's name
-(`YYMMDD-HHmmss_nlp-enrich_pipeline-run.json`).
+All of them come from one run of the default configuration on LINDAT (UDPipe `czech-pdt-ud-2.15-241121`, NameTag
+`nametag3-multilingual-onto-260521`, so OntoNotes labels throughout). Its paradata are in `data_samples/paradata/`:
+a file per stage and the run summary (`YYMMDD-HHmmss-<8 hex>_nlp-enrich_pipeline-run.json`), which name the version
+and the commit the run was made with (`tool_version`, `runner_ref`).
 
 You can delete `UDP/` from `<OUTPUT_DIR>/` if you no longer need the raw CoNLL-U files: the final CoNLL-U files with
 NER features are in `<OUTPUT_DIR>/UDP_NE/`. Keep it, with its rows files, while a stage may still be re-run: stages

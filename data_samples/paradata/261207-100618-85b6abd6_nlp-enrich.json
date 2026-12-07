@@ -1,18 +1,18 @@
 {
   "schema_version": "3.0",
   "program": "nlp-enrich",
-  "tool_version": "v2.0.0-beta",
+  "tool_version": "v2.0.2-beta",
   "repository": "https://github.com/ufal/atrium-nlp-enrich",
-  "runner_ref": "f6755d97fdd9bbb0c6ea60f7fd66de378eeb031a",
+  "runner_ref": "79b844d253ee00c97f9fb992ffefb844cf3f704d",
   "docker_image": "",
-  "python_version": "3.11.4 (main, Jul 26 2023, 14:53:35) [GCC 11.3.0]",
-  "run_id": "261128-110702",
-  "run_uuid": "urn:uuid:e5e1649c-1450-4121-a282-0e5006ae5a5b",
+  "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
+  "run_id": "261207-100618",
+  "run_uuid": "urn:uuid:85b6abd6-d65d-4a6c-b1d3-780353e97ab7",
   "run_agent": "",
   "action_status": "completed",
-  "start_time": "2026-11-28T11:07:02.922548+00:00",
-  "end_time": "2026-11-28T11:07:06.270971+00:00",
-  "duration_seconds": 3.348,
+  "start_time": "2026-12-07T10:06:18.455784+00:00",
+  "end_time": "2026-12-07T10:06:22.762203+00:00",
+  "duration_seconds": 4.306,
   "config": {
     "script": "api_2_udp",
     "model_udpipe": "czech-pdt-ud-2.15-241121",
@@ -111,7 +111,7 @@
       "conllu": 3
     },
     "performance_per_minute": {
-      "conllu": 53.7566
+      "conllu": 41.7981
     }
   },
   "skipped_files_detail": [],
