@@ -434,3 +434,201 @@ def test_rescale_response_conforms_to_the_published_schema():
     )
     body = _conforms("post", "/rescale", 200, response)
     assert body["pages"][0]["target"] == {"width": 500, "height": 1000}
+
+
+# --- paradata_job: the document's job crate (atrium-project#84 Q23) ----------------------------
+
+
+def _earlier_job(tmp_path, doc_id="doc"):
+    """A job crate as the step before passes it on: one page-classification run in its own block."""
+    import atrium_rocrate
+    from atrium_paradata import ParadataLogger
+
+    src, out = tmp_path / f"{doc_id}.alto.xml", tmp_path / f"{doc_id}.document.json"
+    src.write_text("<alto/>", encoding="utf-8")
+    out.write_text("{}", encoding="utf-8")
+    logger = ParadataLogger(
+        "atrium-page-classification", {"script": "run.py"}, paradata_dir=str(tmp_path / "earlier")
+    )
+    logger.add_input("original", path=str(src))
+    logger.add_output("atrium/document-json", path=str(out))
+    record = json.loads(Path(logger.finalize()).read_text(encoding="utf-8"))
+    empty = atrium_rocrate.job_crate(doc_id)
+    return atrium_rocrate.put_block(empty, atrium_rocrate.service_of(record), [record])
+
+
+def _job_part(job):
+    import atrium_rocrate
+
+    return ("paradata-job.json", atrium_rocrate.to_json(job).encode("utf-8"), "application/json")
+
+
+def _holds_the_call(before, after, action):
+    """`after` is `before` plus the call's action in its service's block, every other block as sent."""
+    import atrium_rocrate
+
+    assert atrium_rocrate.check_update(before, after, atrium_rocrate.service_of(action)) == []
+    assert action in atrium_rocrate.job_actions(after)
+    others = {
+        s: r
+        for s, r in atrium_rocrate.blocks_of(after).items()
+        if s != "atrium-page-classification"
+    }
+    assert list(others) == [atrium_rocrate.service_of(action)]
+
+
+def test_enrich_returns_the_job_crate_with_its_run_added(pipeline, tmp_path):
+    job = _earlier_job(tmp_path)
+    files = {"file": ("doc.csv", b"text\nPraha\n", "text/csv"), "paradata_job": _job_part(job)}
+    body = _conforms("post", "/enrich", 200, client.post("/enrich", files=files))
+    _holds_the_call(job, body["paradata_job"], body["paradata"])
+
+
+def test_enrich_without_a_job_crate_answers_as_before(pipeline):
+    body = client.post("/enrich", files={"file": ("doc.csv", b"text\nPraha\n", "text/csv")}).json()
+    assert "paradata_job" not in body
+
+
+def test_a_zip_answer_carries_the_job_crate_as_a_member(pipeline, tmp_path):
+    import io
+    import zipfile
+
+    import atrium_rocrate
+
+    job = _earlier_job(tmp_path)
+    files = {"file": ("doc.csv", b"text\nPraha\n", "text/csv"), "paradata_job": _job_part(job)}
+    response = client.post("/enrich", files=files, data={"format": "zip"})
+    assert response.status_code == 200, response.text
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        text = archive.read("paradata/doc.paradata-job.json").decode("utf-8")
+        action = json.loads(archive.read("paradata/doc.create-action.json"))
+    returned = json.loads(text)
+    assert text == atrium_rocrate.to_json(returned)  # written as the shared code writes it
+    _holds_the_call(job, returned, action)
+
+
+def test_enrich_text_takes_the_job_crate_as_a_json_member(pipeline, tmp_path):
+    job = _earlier_job(tmp_path, "inline")
+    payload = {"doc_id": "inline", "lines": ["Praha"], "paradata_job": job}
+    body = _conforms("post", "/enrich_text", 200, client.post("/enrich_text", json=payload))
+    _holds_the_call(job, body["paradata_job"], body["paradata"])
+
+
+def test_a_job_returns_the_job_crate_in_its_result(pipeline, tmp_path, monkeypatch):
+    """`/jobs` reads the part at submission; `GET /jobs/{id}/result` returns it with the run added."""
+    import asyncio
+
+    from service import api
+    from service.jobs import Job
+
+    job = _earlier_job(tmp_path)
+    monkeypatch.setattr(api, "_semaphore", api._Slots())
+    submitted = Job(job_id="with-a-job-crate", status="queued")
+    rows = [{"text": "Praha", "page_num": 1, "line_num": 1}]
+    asyncio.run(api._run_job_background(submitted, rows, "doc", "cs", job_crate=job))
+    assert submitted.status == "done", submitted.error
+    _holds_the_call(job, submitted.result["paradata_job"], submitted.result["paradata"])
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [b"not json", b"[]", b'{"@context": "https://w3id.org/ro/crate/1.2/context", "@graph": []}'],
+)
+def test_a_part_that_is_not_a_job_crate_is_422_before_the_pipeline(pipeline, raw):
+    files = {
+        "file": ("doc.csv", b"text\nPraha\n", "text/csv"),
+        "paradata_job": ("paradata-job.json", raw, "application/json"),
+    }
+    response = client.post("/enrich", files=files)
+    assert response.status_code == 422, response.text
+    assert response.json()["reason"] == "invalid_paradata_job"
+    assert pipeline == []
+
+
+def test_a_job_crate_edited_outside_its_blocks_is_422(pipeline, tmp_path):
+    job = _earlier_job(tmp_path)
+    root = next(e for e in job["@graph"] if e["@id"] == "./")
+    root["name"] = "edited by hand"
+    files = {"file": ("doc.csv", b"text\nPraha\n", "text/csv"), "paradata_job": _job_part(job)}
+    response = client.post("/enrich", files=files)
+    assert (response.status_code, response.json()["reason"]) == (422, "invalid_paradata_job")
+    assert pipeline == []
+
+
+def test_rescale_returns_the_job_crate_and_a_rerun_follows_the_policy(tmp_path, monkeypatch):
+    """The same call on the same TEITOK is one step: `replace` (the default) keeps the later run,
+    `fail` refuses it with 409."""
+    import atrium_rocrate
+
+    monkeypatch.delenv("ATRIUM_PARADATA_JOB_ON_RERUN", raising=False)
+    job = _earlier_job(tmp_path, "d")
+    teitok = ("d.teitok.xml", _TEITOK.encode(), "application/xml")
+    first = client.post(
+        "/rescale", files={"file": teitok, "paradata_job": _job_part(job)}, data={"scale": "0.5"}
+    )
+    body = _conforms("post", "/rescale", 200, first)
+    _holds_the_call(job, body["paradata_job"], body["paradata"])
+
+    again = client.post(
+        "/rescale",
+        files={"file": teitok, "paradata_job": _job_part(body["paradata_job"])},
+        data={"scale": "0.5"},
+    ).json()
+    service = atrium_rocrate.service_of(again["paradata"])
+    runs = atrium_rocrate.blocks_of(again["paradata_job"])[service]
+    assert [r["run_uuid"] for r in runs] == [again["paradata"]["@id"]]
+
+    monkeypatch.setenv("ATRIUM_PARADATA_JOB_ON_RERUN", "fail")
+    refused = client.post(
+        "/rescale",
+        files={"file": teitok, "paradata_job": _job_part(again["paradata_job"])},
+        data={"scale": "0.5"},
+    )
+    assert (refused.status_code, refused.json()["reason"]) == (409, "invalid_paradata_job")
+
+
+@pytest.mark.parametrize("path", ["/rescale", "/project_record"])
+def test_a_bare_xml_answer_refuses_a_job_crate(path, tmp_path):
+    record = json.dumps({"doc_id": "d", "source": {"filename": "d.alto.xml"}}).encode()
+    files = {
+        "file": ("d.teitok.xml", _TEITOK.encode(), "application/xml"),
+        "paradata_job": _job_part(_earlier_job(tmp_path, "d")),
+    }
+    if path == "/project_record":
+        files["document_json"] = ("d.document.json", record, "application/json")
+    data = {"format": "xml", **({"scale": "0.5"} if path == "/rescale" else {})}
+    response = client.post(path, files=files, data=data)
+    assert (response.status_code, response.json()["reason"]) == (422, "invalid_paradata_job")
+
+
+def test_project_record_returns_the_job_crate_with_its_run_added(tmp_path):
+    from tests.test_teitok_project import RECORD_1, _sample
+
+    job = _earlier_job(tmp_path, "CTX000000001")
+    files = {
+        "file": ("CTX000000001.teitok.xml", _sample().encode("utf-8"), "application/xml"),
+        "document_json": ("r.json", json.dumps(RECORD_1).encode("utf-8"), "application/json"),
+        "paradata_job": _job_part(job),
+    }
+    body = _conforms("post", "/project_record", 200, client.post("/project_record", files=files))
+    _holds_the_call(job, body["paradata_job"], body["paradata"])
+
+
+def test_a_requests_pipeline_joins_no_job_crate_by_itself(pipeline, tmp_path, monkeypatch):
+    """`ATRIUM_PARADATA_JOB` set on the service reaches no request's pipeline, which would otherwise
+    add every request's runs to that one file. The stand-in runs under the environment it is given."""
+    import os
+    from unittest import mock
+
+    shared = tmp_path / "shared.job.json"
+    monkeypatch.setenv("ATRIUM_PARADATA_JOB", str(shared))
+    inner = _enr.subprocess.run
+
+    def _run(cmd, **kwargs):
+        with mock.patch.dict(os.environ, kwargs["env"], clear=True):
+            return inner(cmd, **kwargs)
+
+    monkeypatch.setattr(_enr.subprocess, "run", _run)
+    response = client.post("/enrich", files={"file": ("doc.csv", b"text\nPraha\n", "text/csv")})
+    assert response.status_code == 200, response.text
+    assert pipeline and not shared.exists()

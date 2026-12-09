@@ -329,6 +329,10 @@ def _derive_config(
 
 def _stage_env(job_id: str = "") -> Dict[str, str]:
     env = dict(os.environ)
+    # A request's pipeline joins no job crate by itself (atrium-project#84 Q23): the call takes the
+    # document's in `paradata_job` and returns it. Left set, the variable would gather every
+    # request's runs into one file.
+    env.pop("ATRIUM_PARADATA_JOB", None)
     env.setdefault("ATRIUM_RUNNER_REPO", "https://github.com/ufal/atrium-nlp-enrich")
     env["PYTHONUNBUFFERED"] = "1"
     if job_id:
@@ -786,14 +790,24 @@ class PipelineManager:
 
     @staticmethod
     def zip_workspace_output(
-        result: EnrichmentResult, action: Optional[Dict[str, Any]] = None
+        result: EnrichmentResult,
+        action: Optional[Dict[str, Any]] = None,
+        job: Optional[Dict[str, Any]] = None,
     ) -> Path:
         """The workspace output as a ZIP. ``action`` (the call's CreateAction, the `paradata` a JSON
-        answer carries) goes in as ``paradata/<doc_id>.create-action.json``."""
+        answer carries) goes in as ``paradata/<doc_id>.create-action.json``, and ``job`` (the
+        document's job crate with this call's run, atrium-project#84 Q23) as
+        ``paradata/<doc_id>.paradata-job.json``, written as ``atrium_rocrate.to_json`` writes it."""
         if action is not None:
             target = result.output_dir / "paradata" / f"{result.doc_id}.create-action.json"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps(action, ensure_ascii=False, indent=2), encoding="utf-8")
+        if job is not None:
+            import atrium_rocrate
+
+            target = result.output_dir / "paradata" / f"{result.doc_id}.paradata-job.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(atrium_rocrate.to_json(job), encoding="utf-8")
         archive_base = result.workspace / f"{result.doc_id}_enriched"
         shutil.make_archive(str(archive_base), "zip", root_dir=str(result.output_dir))
         return Path(f"{archive_base}.zip")

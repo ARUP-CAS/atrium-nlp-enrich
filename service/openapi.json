@@ -193,6 +193,16 @@
               }
             }
           },
+          "409": {
+            "description": "The resource is not in a state that allows this request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "413": {
             "description": "The request content is over a limit (`reason: limit_exceeded`). Split the input or raise the limit.",
             "content": {
@@ -298,6 +308,16 @@
           },
           "500": {
             "description": "Processing failed. Report it; do not retry blindly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The resource is not in a state that allows this request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -418,6 +438,16 @@
               }
             }
           },
+          "409": {
+            "description": "The resource is not in a state that allows this request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "413": {
             "description": "The request content is over a limit (`reason: limit_exceeded`). Split the input or raise the limit.",
             "content": {
@@ -474,6 +504,16 @@
           },
           "500": {
             "description": "Processing failed. Report it; do not retry blindly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The resource is not in a state that allows this request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1612,6 +1652,12 @@
             "title": "Include Record",
             "description": "Opt-in, default false (atrium-project#72). When true, the response carries a document record (`document_json`) even when none was sent: a new one with nlp-enrich's blocks, as `run_pipeline.py --document-json-out` alone writes. Without it, a record comes back only when `document_json` was sent.",
             "default": false
+          },
+          "paradata_job": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "title": "Paradata Job",
+            "description": "Optional: the document's job crate (`atrium_rocrate.job_crate`, RO-Crate 1.2 JSON), as the previous step returned it. The response returns it as `paradata_job` with this call's run added to this service's own block; every other block is left as it was. A re-run of the same step on the same inputs replaces the earlier run, keeps it, or is refused with 409 (`ATRIUM_PARADATA_JOB_ON_RERUN`: replace, keep, fail). A job crate that is not one is refused with 422 `invalid_paradata_job`."
           }
         },
         "type": "object",
@@ -1639,6 +1685,12 @@
             ],
             "title": "Format",
             "default": "json"
+          },
+          "paradata_job": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "title": "Paradata Job",
+            "description": "Optional: the document's job crate (`atrium_rocrate.job_crate`, RO-Crate 1.2 JSON), as the previous step returned it. The response returns it as `paradata_job` with this call's run added to this service's own block; every other block is left as it was. A re-run of the same step on the same inputs replaces the earlier run, keeps it, or is refused with 409 (`ATRIUM_PARADATA_JOB_ON_RERUN`: replace, keep, fail). A job crate that is not one is refused with 422 `invalid_paradata_job`. Only with `format=json`: the `.teitok.xml` answer cannot carry it (422)."
           }
         },
         "type": "object",
@@ -1702,6 +1754,12 @@
             "type": "boolean",
             "title": "Fix Names",
             "default": true
+          },
+          "paradata_job": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "title": "Paradata Job",
+            "description": "Optional: the document's job crate (`atrium_rocrate.job_crate`, RO-Crate 1.2 JSON), as the previous step returned it. The response returns it as `paradata_job` with this call's run added to this service's own block; every other block is left as it was. A re-run of the same step on the same inputs replaces the earlier run, keeps it, or is refused with 409 (`ATRIUM_PARADATA_JOB_ON_RERUN`: replace, keep, fail). A job crate that is not one is refused with 422 `invalid_paradata_job`. Only with `format=json`: the `.teitok.xml` answer cannot carry it (422)."
           }
         },
         "type": "object",
@@ -1753,6 +1811,12 @@
             "title": "Include Record",
             "description": "Opt-in, default false (atrium-project#72). When true, the response carries a document record (`document_json`) even when none was sent: a new one with nlp-enrich's blocks, as `run_pipeline.py --document-json-out` alone writes. Without it, a record comes back only when `document_json` was sent.",
             "default": false
+          },
+          "paradata_job": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "title": "Paradata Job",
+            "description": "Optional: the document's job crate (`atrium_rocrate.job_crate`, RO-Crate 1.2 JSON), as the previous step returned it. The response returns it as `paradata_job` with this call's run added to this service's own block; every other block is left as it was. A re-run of the same step on the same inputs replaces the earlier run, keeps it, or is refused with 409 (`ATRIUM_PARADATA_JOB_ON_RERUN`: replace, keep, fail). A job crate that is not one is refused with 422 `invalid_paradata_job`. It comes back in the job's result (`GET /jobs/{job_id}/result`)."
           }
         },
         "type": "object",
@@ -2040,6 +2104,17 @@
             "title": "Teitok Schema Errors",
             "description": "The XSD diagnostics."
           },
+          "paradata_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobCrate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when the request sent `paradata_job`: the document's job crate with this call's run added to nlp-enrich's block; every other block is as it was sent. Pass it to the next step. `format=zip` carries it as `paradata/<doc_id>.paradata-job.json`."
+          },
           "document_json": {
             "anyOf": [
               {
@@ -2140,6 +2215,19 @@
             "title": "Include Record",
             "description": "Return a document record even when `document_json` is not sent: see `/enrich`.",
             "default": false
+          },
+          "paradata_job": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paradata Job",
+            "description": "Optional: the document's job crate (`atrium_rocrate.job_crate`, RO-Crate 1.2 JSON), as the previous step returned it. The response returns it as `paradata_job` with this call's run added to this service's own block; every other block is left as it was. A re-run of the same step on the same inputs replaces the earlier run, keeps it, or is refused with 409 (`ATRIUM_PARADATA_JOB_ON_RERUN`: replace, keep, fail). A job crate that is not one is refused with 422 `invalid_paradata_job`."
           }
         },
         "additionalProperties": true,
@@ -2308,6 +2396,31 @@
         ],
         "title": "JobAccepted",
         "description": "A job was accepted; poll `GET /jobs/{job_id}`."
+      },
+      "JobCrate": {
+        "properties": {
+          "@context": {
+            "title": "@Context",
+            "description": "The JSON-LD context: RO-Crate 1.2, plus the terms ATRIUM adds."
+          },
+          "@graph": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "@Graph",
+            "description": "The flat graph: the metadata descriptor, the root (the document), and each run's entities."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "@context",
+          "@graph"
+        ],
+        "title": "JobCrate",
+        "description": "The document's job crate (atrium-project#84 Q23): every step's run, one block per service.\n\nAn RO-Crate 1.2 / Process Run Crate 0.5 metadata file whose root is the document. Each run is a\n`CreateAction` built from its paradata record (`paradataRecord`), and only its own service adds to\nits block; the rest of the file is derived from the blocks. Returned as `paradata_job` when the\nrequest carried one, with this call's run added; pass it to the next step as it is.\n`atrium_rocrate.merge_job()` makes the paradata AMČR stores per distribution from it."
       },
       "JobDeleted": {
         "properties": {
@@ -2822,6 +2935,17 @@
             "type": "array",
             "title": "Limits Applied",
             "description": "Always empty: nothing is sampled or split."
+          },
+          "paradata_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobCrate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when the request sent `paradata_job`: the document's job crate with this call's run added to nlp-enrich's block; every other block is as it was sent. Pass it to the next step. `format=zip` carries it as `paradata/<doc_id>.paradata-job.json`."
           }
         },
         "additionalProperties": true,
@@ -2945,6 +3069,17 @@
             "type": "array",
             "title": "Limits Applied",
             "description": "Always empty: a rescale applies no content limit. Coordinates moved onto their page are box geometry, not text; they are counted in `clamped` and in the TEITOK's `<change>`."
+          },
+          "paradata_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobCrate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when the request sent `paradata_job`: the document's job crate with this call's run added to nlp-enrich's block; every other block is as it was sent. Pass it to the next step. `format=zip` carries it as `paradata/<doc_id>.paradata-job.json`."
           }
         },
         "additionalProperties": true,
@@ -3212,6 +3347,13 @@
     "source_digest_mismatch": {
       "description": "The record sent with the request names the original by its `source.sha512`, and the uploaded file is not that file (HTTP 422): the record would describe one file under another file's identity. Send the original the seed was made for, or a seed made for this file; do not retry unchanged.",
       "statuses": [
+        422
+      ]
+    },
+    "invalid_paradata_job": {
+      "description": "The job crate sent as `paradata_job` cannot take this call's run (atrium-project#84 Q23). HTTP 422 when it is not a job crate: not UTF-8 JSON, not an RO-Crate, or a file that is not the rendering of its blocks (an entity was edited outside its service's block), or the request asked for an answer that cannot carry it (bare XML); `errors` lists what is wrong. HTTP 409 when the service's block already holds a run of the same step on the same inputs and the deployment's re-run policy (`ATRIUM_PARADATA_JOB_ON_RERUN`) is `fail`. Send the job crate as the last step returned it; do not retry unchanged.",
+      "statuses": [
+        409,
         422
       ]
     },

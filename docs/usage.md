@@ -264,8 +264,10 @@ output flags, …) applies unchanged under the runner.
 4. **Merges** all per-stage records into one `<PARADATA_DIR>/YYMMDD-HHmmss-<8 hex>_nlp-enrich_pipeline-run.json` via
    `atrium_paradata.merge_run_paradata`, named like the stages' files after its own run id, so two runs that merge in
    the same second keep both records. If it cannot be written, the run fails with exit code `1`, and stdout ends with
-   `[paradata] NOT WRITTEN`. The merged record tracks document-level statistics across the sequential
-   pipeline (recording true throughput without inflating input counts). Its component list is the
+   `[paradata] NOT WRITTEN`. It names the run's own `inputs` and `outputs` (what the run read from outside and
+   the outputs no later stage read), and with `ATRIUM_PARADATA_JOB` set it takes its stages' place in the job
+   crate ([paradata](reference/paradata.md#the-documents-job-crate)). The merged record tracks document-level
+   statistics across the sequential pipeline (recording true throughput without inflating input counts). Its component list is the
    **union** of every stage's: the NameTag 3 and UDPipe 2 models in every core run, and flexiconv when it converted
    documents. The list describes what the run used, not the rights in the output:
    [licences](reference/licences.md).

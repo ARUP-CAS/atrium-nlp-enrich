@@ -133,6 +133,25 @@ contract of 12 November 2026, atrium-project#84). Its `result` names both output
 file per run and returns the action with each call; filing it under each distribution is the pipeline's step
 (the hub's [paradata schema](https://github.com/ufal/atrium-project/blob/main/docs/paradata_schema.md)).
 
+### The document's job crate
+
+The pipeline collects a document's runs in one file, its *job crate* (atrium-project#84 Q23): an RO-Crate with one
+block per service, which the hub's `scripts/merge_paradata.py` merges into each stored distribution's paradata
+([RO-Crate guide §5.4](https://github.com/ufal/atrium-project/blob/main/docs/rocrate_export.md)). This tool adds its
+own runs only:
+
+- **Command line.** With `ATRIUM_PARADATA_JOB` naming the file, each stage adds its record to nlp-enrich's block,
+  and `run_pipeline.py`'s merged record then takes its stages' place there. The merged record names the run's own
+  `inputs` and `outputs`: what a stage read that no earlier stage wrote, and the last version written under each
+  name that no later stage read. So the CoNLL-U and the TSVs between the stages are not among them.
+- **Service.** Every call that answers with `paradata` also takes the job crate (`paradata_job`) and returns it with
+  its run added, every other block as sent ([service/README.md](../../service/README.md#json-envelope)). The
+  pipeline a request starts never reads `ATRIUM_PARADATA_JOB`: the service removes it from that command's
+  environment.
+- **Re-runs.** A run of the same step on the same inputs follows `ATRIUM_PARADATA_JOB_ON_RERUN`: `replace` (the
+  default) keeps the later run, `keep` the earlier one, `fail` refuses it (a command line fails; the service
+  answers 409).
+
 ## Document record schema
 
 The per-document record this tool reads and writes, `<doc_id>.document.json`, the pair of the paradata above,

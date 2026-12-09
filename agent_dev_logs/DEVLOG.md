@@ -1,5 +1,5 @@
 # 📓 atrium-nlp-enrich — agent_dev_logs/DEVLOG.md (timeline index)
-> _NLP enrichment of OCR text lines: UDPipe, NameTag, statistical keywords, TEITOK. 2 open issues: #7 and #18 (deferred past the pilot, atrium-project#67). #42 (TEITOK layout from a born-digital record) closed 2026-10-21 after `v1.1.0-beta`–`v1.1.2-beta`; #41 closed 2026-10-13 (both pairs removed 2026-11-19). The LLM and vocabulary half left for atrium-keyword-extract on 2026-10-01 (#6 is now keyword-extract#2). **v1.2.0-beta** (2026-10-26, the CLI and the service read the same inputs) · **v1.3.0-beta** (2026-10-29, the two give the same results) · **Starting set of the pilot phase: v1.3.3-beta** (`b0e80ca`, 2026-11-04; immutable, with `images.json`; atrium-project#77) · **v1.3.4-beta** (11-06, the Galaxy entry point) · **v2.0.0-beta** (2026-11-28, `328da74`: record 2.0, layout from the record, atrium-project#84's decision 1; immutable, with `images.json`). Then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `3aa093d`: the research split (#59) and its docs commit, unreleased until 2.1.0-beta; `master` = `5b67e3a` (#59) catches up with the release pull request. `research` holds the annotation kit and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`). Latest entry: 2026-12-06 (before 2.1.0-beta: the kit linked; not pushed). **v1.1.0-beta** (2026-10-18, `9c126a5`) was published mutable, and its tag name was used once before, on 10-09. Immutable releases are on since 2026-10-19 (atrium-project#72): `v1.1.1-beta` is the first. TEITOK work is coordinated in [`plans/teitok_conformance_plan.md`](plans/teitok_conformance_plan.md)._
+> _NLP enrichment of OCR text lines: UDPipe, NameTag, statistical keywords, TEITOK. 2 open issues: #7 and #18 (deferred past the pilot, atrium-project#67). #42 (TEITOK layout from a born-digital record) closed 2026-10-21 after `v1.1.0-beta`–`v1.1.2-beta`; #41 closed 2026-10-13 (both pairs removed 2026-11-19). The LLM and vocabulary half left for atrium-keyword-extract on 2026-10-01 (#6 is now keyword-extract#2). **v1.2.0-beta** (2026-10-26, the CLI and the service read the same inputs) · **v1.3.0-beta** (2026-10-29, the two give the same results) · **Starting set of the pilot phase: v1.3.3-beta** (`b0e80ca`, 2026-11-04; immutable, with `images.json`; atrium-project#77) · **v1.3.4-beta** (11-06, the Galaxy entry point) · **v2.0.0-beta** (2026-11-28, `328da74`: record 2.0, layout from the record, atrium-project#84's decision 1; immutable, with `images.json`). Then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `3aa093d`: the research split (#59) and its docs commit, unreleased until 2.1.0-beta; `master` = `5b67e3a` (#59) catches up with the release pull request. `research` holds the annotation kit and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`). Latest entry: 2026-12-09 (atrium-project#84 Q23: the job crate through every call; not pushed). **v1.1.0-beta** (2026-10-18, `9c126a5`) was published mutable, and its tag name was used once before, on 10-09. Immutable releases are on since 2026-10-19 (atrium-project#72): `v1.1.1-beta` is the first. TEITOK work is coordinated in [`plans/teitok_conformance_plan.md`](plans/teitok_conformance_plan.md)._
 > _Per-issue detail: `digests/{id}.digest.md` · `plans/{id}.plan.md` · `issues/` exports (source of truth). The #6 saga (April→September) is condensed below; its full record moved with the issue to atrium-keyword-extract (`agent_dev_logs/digests/2.digest.md`). Cross-repo/hub history lives in `ufal/atrium-project/agent_dev_logs/DEVLOG.md` (deduplicated out of this file)._
 
 ## 2026-04-17
@@ -1399,3 +1399,36 @@ Documentation only; no code, test or configuration change.
 * **The sync at each tag:** the pull request carries this repository's script, rehearsed with this branch standing in
   for `v2.1.0-beta`.
 * **Not pushed.**
+
+## 2026-12-09 — atrium-project#84 Q23: the job crate through every call that returns paradata
+
+* **Asked (the user, 12-08/09):** every service operation that returns paradata takes and returns the hub's job
+  crate (one block per service, merged into `paradata/<distribution>`). The CLI and the service must give the same
+  provenance.
+* **Done (not pushed):**
+  * The shared modules are re-vendored from the hub's #84 Q23 commits.
+  * `paradata_job` is taken by `/enrich`, `/jobs` (returned by `GET /jobs/{id}/result`), `/rescale` and
+    `/project_record` as a form part, and by `/enrich_text` as a JSON member. It is checked before any work, and the
+    crate comes back with the call's run in nlp-enrich's block.
+    * With `format=zip` it is the member `paradata/<doc_id>.paradata-job.json`, next to the action.
+    * A bare XML answer (`/rescale`, `/project_record` with `format=xml`) cannot carry it, so that request is
+      refused (422 `invalid_paradata_job`). A part that is not a job crate also gets 422; a re-run under
+      `ATRIUM_PARADATA_JOB_ON_RERUN=fail` gets 409, which the four synchronous operations declare (a `/jobs` job
+      ends `failed` with that reason).
+    * `service/openapi.json` is re-exported.
+  * **Found and fixed:** the pipeline a request starts inherited the service's whole environment. So
+    `ATRIUM_PARADATA_JOB` set on the service would have added every request's runs to one file. `_stage_env` now
+    removes it. The hub's matching fix: a run that writes no paradata file joins only a job crate it is given.
+  * `.env.example` documents `ATRIUM_PARADATA_JOB` and `ATRIUM_PARADATA_JOB_ON_RERUN`.
+  * Docs:
+    * `service/README.md`: the field, the zip member, the errors and the setting;
+    * `docs/reference/paradata.md`: a new "The document's job crate" section;
+    * `docs/usage.md`: the merged record's own `inputs` and `outputs`;
+    * the CONTRIBUTING `v2.1.0-beta` row.
+* **Tests:**
+  * 11 in `tests/test_api_contract.py`, covering each operation, the zip, `/jobs`, the refusals, the re-run policy
+    and the environment;
+  * one in `tests/test_run_pipeline.py`: the merged record names the run's own inputs and outputs and replaces its
+    stages in the job crate.
+  * The fast lane gives 1182 passed, 17 skipped.
+* **Not pushed;** the pins move after the hub merges.

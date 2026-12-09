@@ -81,6 +81,7 @@ LINDAT services, so the service needs outbound HTTPS to them.
 | `teitok_enrichment`        | `false`                 | opt-in: the returned TEITOK also carries, in its header, the record's page categories (`pb/@ana`), its controlled keywords and its statistical keywords — see [`POST /project_record`](#post-project_record-multipart-form). `/jobs` takes it too                                                                                                                                                                                                                                                                                                                   |
 | `skip_untrustworthy_lines` | `false`                 | opt-in: a table's rows whose `categ` is `Trash` are left out, as the command line's `SKIP_UNTRUSTWORTHY_LINES`. A record sent as the text is filtered always. `/jobs` and `/enrich_text` take it too                                                                                                                                                                                                                                                                                                                                                                |
 | `include_record`           | `false`                 | opt-in: `document_json` comes back even when none was sent, a new record with nlp-enrich's blocks, as `run_pipeline.py --document-json-out` alone writes. `/jobs` and `/enrich_text` take it too                                                                                                                                                                                                                                                                                                                                                                    |
+| `paradata_job`             | *optional*              | the document's **job crate** (atrium-project#84): the call adds its run to nlp-enrich's block and returns the crate as `paradata_job`, every other block as sent; with `format=zip`, as `paradata/<doc_id>.paradata-job.json`. One that is not a job crate → 422 `invalid_paradata_job` before the pipeline runs; a re-run of this step on the same inputs follows `ATRIUM_PARADATA_JOB_ON_RERUN` (`fail`: 409). `/jobs` takes it too and returns it in `/jobs/{id}/result`; `/enrich_text` takes it as a JSON member                                               |
 
 ### Layout inputs
 
@@ -134,7 +135,8 @@ The TEITOK the service returns has the layout of what it was given; `layout_sour
 { "doc_id": "CTX1", "lines": ["Výzkum odhalil základy kostela.", "..."],
   "format": "json",
   "document_json": { "...optional baseline record, inline..." },
-  "teitok_enrichment": false, "skip_untrustworthy_lines": false, "include_record": false }
+  "teitok_enrichment": false, "skip_untrustworthy_lines": false, "include_record": false,
+  "paradata_job": { "...optional job crate, inline..." } }
 ```
 
 A line may also be an object, in the record's names: `text`, and optional `page_index`
@@ -186,7 +188,8 @@ The service threads the flags through to it, so there is one implementation, not
                        "count": 2, "detail": "...", "program": "nlp-enrich"} ],
   "layout_source": "rows",
   "teitok_schema_valid": true, "teitok_schema_errors": [],
-  "document_json": { "...only when a baseline was supplied..." }
+  "document_json": { "...only when a baseline was supplied..." },
+  "paradata_job": { "...only when a job crate was sent..." }
 }
 ```
 
@@ -209,6 +212,12 @@ response carries no action. The hub's
 [RO-Crate guide](https://github.com/ufal/atrium-project/blob/main/docs/rocrate_export.md#5-one-run-the-createaction)
 describes it.
 
+**`paradata_job`** comes back only when the request sent one: the document's job crate with this call's
+`paradata` in nlp-enrich's own block (`atrium_service.job_with_action`), every other block as sent. The hub merges
+the job crate into each stored distribution's paradata
+([§5.4](https://github.com/ufal/atrium-project/blob/main/docs/rocrate_export.md)); the service writes no paradata
+file.
+
 `layout_source` is `rows`, `alto`, `teitok` or `record` ([Layout inputs](#layout-inputs)).
 `teitok_schema_valid`/`teitok_schema_errors` are the output-contract verdict on `teitok_xml`
 (`validate_teitok_xml.py`'s default `contract` profile); a run whose TEITOK fails the contract
@@ -216,7 +225,8 @@ never gets here — stage 4 stops with exit code 5, answered as 500.
 
 `format=zip` instead streams the full workspace `OUTPUT_DIR`
 (`TEITOK/`, `UDP_NE/`, summary CSVs, `paradata/` with the call's `CreateAction` as
-`paradata/<doc_id>.create-action.json`, and `<doc_id>.document.json` when a baseline was supplied).
+`paradata/<doc_id>.create-action.json`, the job crate as `paradata/<doc_id>.paradata-job.json` when one was sent,
+and `<doc_id>.document.json` when a baseline was supplied).
 
 ### `POST /rescale` (multipart form)
 
@@ -231,14 +241,15 @@ surface for the k-th `<pb>`). A coordinate off that page by one unit (rounding) 
 coordinate origins the writer offers (`BBOX_ORIGIN=page`, the default, and `printspace`): in both, `<surface>`
 declares the extent the boxes are measured in.
 
-| Field       | Default    | Notes                                                                                                                             |
-|-------------|------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| `file`      | *required* | a `.teitok.xml` (or `.xml`)                                                                                                       |
-| `width`     | —          | target image width in pixels (1–`MAX_RESCALE_DIM`), with `height`                                                                 |
-| `height`    | —          | target image height in pixels (1–`MAX_RESCALE_DIM`), with `width`                                                                 |
-| `scale`     | —          | instead of `width`/`height`: every page image is this fraction of its `<surface>` (0–100); required when the pages differ in size |
-| `format`    | `json`     | `json` envelope, or `xml` to download the rescaled `.teitok.xml`                                                                  |
-| `fix_names` | `true`     | repair malformed `<name>…</n>` closings to `</name>`                                                                              |
+| Field          | Default    | Notes                                                                                                                                                               |
+|----------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `file`         | *required* | a `.teitok.xml` (or `.xml`)                                                                                                                                         |
+| `width`        | —          | target image width in pixels (1–`MAX_RESCALE_DIM`), with `height`                                                                                                   |
+| `height`       | —          | target image height in pixels (1–`MAX_RESCALE_DIM`), with `width`                                                                                                   |
+| `scale`        | —          | instead of `width`/`height`: every page image is this fraction of its `<surface>` (0–100); required when the pages differ in size                                   |
+| `format`       | `json`     | `json` envelope, or `xml` to download the rescaled `.teitok.xml`                                                                                                    |
+| `fix_names`    | `true`     | repair malformed `<name>…</n>` closings to `</name>`                                                                                                                |
+| `paradata_job` | *optional* | the document's job crate, returned as `paradata_job` with this call's run added, as on `/enrich`; only with `format=json` (with `xml` → 422 `invalid_paradata_job`) |
 
 The **source** coordinate space is read from the document itself: each page's
 `<surface>` `lrx`/`lry` (the authoritative page extent); `width`/`height` are refused (422)
@@ -298,11 +309,12 @@ A standalone header transform (no pipeline) for a record that is complete only a
 service ran: after page-classification and keyword-extract have written their blocks.
 Opt-in by being called; AMČR's stored TEITOK keeps linguistics and layout only.
 
-| Field           | Default    | Notes                                                                                   |
-|-----------------|------------|-----------------------------------------------------------------------------------------|
-| `file`          | *required* | the document's `.teitok.xml` as nlp-enrich wrote it (format `teitok-2`)                 |
-| `document_json` | *required* | the document's finished record                                                          |
-| `format`        | `json`     | `json` envelope, or `xml` to download the projected `.teitok.xml`                       |
+| Field           | Default    | Notes                                                                                                                                                               |
+|-----------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `file`          | *required* | the document's `.teitok.xml` as nlp-enrich wrote it (format `teitok-2`)                                                                                             |
+| `document_json` | *required* | the document's finished record                                                                                                                                      |
+| `format`        | `json`     | `json` envelope, or `xml` to download the projected `.teitok.xml`                                                                                                   |
+| `paradata_job`  | *optional* | the document's job crate, returned as `paradata_job` with this call's run added, as on `/enrich`; only with `format=json` (with `xml` → 422 `invalid_paradata_job`) |
 
 What is written — `pb/@ana` and a `classDecl` taxonomy for the page categories,
 `profileDesc/textClass/keywords` for the TEATER/AMČR categories and controlled
@@ -345,9 +357,11 @@ validation error adds FastAPI's list of problems as `errors`.
 |--------|--------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
 | 404    | `null`                   | `/jobs/{id}` or its `/result` names a job this replica does not hold: deleted, forgotten `JOB_TTL_S` after it ended, lost in a restart, or accepted by another replica                                                                                                                             | submit it again with `POST /jobs`; route a client's job calls to one replica         |
 | 409    | `null`                   | `/jobs/{id}/result` of a job that is not `done`                                                                                                                                                                                                                                                    | poll `GET /jobs/{id}` until `done`                                                   |
+| 409    | `invalid_paradata_job`   | the `paradata_job` already holds a run of this step on the same inputs, and `ATRIUM_PARADATA_JOB_ON_RERUN` is `fail`; a `/jobs` job ends `failed` with this `reason` instead                                                                                                                       | send the job crate as the last step returned it, or change the policy                |
 | 413    | `limit_exceeded`         | over `MAX_UPLOAD_MB` or `MAX_WORDS`                                                                                                                                                                                                                                                                | split the input, or raise the setting `limit.env` names                              |
 | 415    | `unsupported_media_type` | the upload is not `.csv`, `.xlsx`, `.txt` or a TEITOK `.xml`; `accepted` lists them                                                                                                                                                                                                                | send one of the types in `accepted`                                                  |
 | 422    | `invalid_record`         | the `document_json` sent cannot be opened (not UTF-8 JSON, not an object, a newer `schema_version` major), or its `entities` or `pages` is not a list of objects                                                                                                                                   | send the record the previous stage wrote; update this service if the record is newer |
+| 422    | `invalid_paradata_job`   | the `paradata_job` part is not a job crate (not JSON, not an RO-Crate, or edited outside its blocks), or it was sent with a bare XML answer (`/rescale`, `/project_record` with `format=xml`)                                                                                                      | send the job crate as the last step returned it, with `format=json`                  |
 | 422    | `limit_exceeded`         | `/rescale` over `MAX_RESCALE_DIM`                                                                                                                                                                                                                                                                  | lower `scale`, or raise `MAX_RESCALE_DIM`                                            |
 | 422    | `null`                   | an unusable upload (also one that is not UTF-8, or a layout the pipeline cannot use in full: exit 5 with `[layout] NOT USABLE`), a `/rescale` that would put a box more than one unit off its page, a bad parameter (a value outside the spec's enums or bounds), or request validation (`errors`) | fix the field `errors` or `detail` names                                             |
 | 429    | `busy`                   | every processing slot taken (synchronous endpoints), or the `/jobs` queue full; retry after `Retry-After` seconds                                                                                                                                                                                  | retry after `Retry-After`; add replicas if it persists                               |
@@ -423,18 +437,19 @@ result:
 
 ## Configuration (environment)
 
-| Variable              | Default   | Meaning                                                                          |
-|-----------------------|-----------|----------------------------------------------------------------------------------|
-| `PORT`                | `8000`    | port the service **binds**, and the one `service/healthcheck.py` probes          |
-| `HOST`                | `0.0.0.0` | bind address; see the note below                                                 |
-| `GRACEFUL_SHUTDOWN_S` | `20`      | seconds uvicorn waits for in-flight requests                                     |
-| `RELOAD`              | `false`   | filesystem auto-reload — development only                                        |
-| `LOG_LEVEL`           | `INFO`    | root logger level for the `python -m service.api` start path                     |
-| `ALLOWED_ORIGINS`     | `*`       | CORS origins                                                                     |
-| `UDPIPE_URL`          | LINDAT    | UDPipe 2 endpoint, attachable; the same variable name as atrium-translator       |
-| `NAMETAG_URL`         | LINDAT    | NameTag 3 endpoint, attachable                                                   |
-| `API_JOBS_ROOT`       | see below | where per-job workspaces are created; computed from the repo root, not a literal |
-| `API_KEEP_WORKSPACES` | unset     | keep per-request workspaces for debugging -- survives only as long as the pod    |
+| Variable                       | Default   | Meaning                                                                                            |
+|--------------------------------|-----------|----------------------------------------------------------------------------------------------------|
+| `PORT`                         | `8000`    | port the service **binds**, and the one `service/healthcheck.py` probes                            |
+| `HOST`                         | `0.0.0.0` | bind address; see the note below                                                                   |
+| `GRACEFUL_SHUTDOWN_S`          | `20`      | seconds uvicorn waits for in-flight requests                                                       |
+| `RELOAD`                       | `false`   | filesystem auto-reload — development only                                                          |
+| `LOG_LEVEL`                    | `INFO`    | root logger level for the `python -m service.api` start path                                       |
+| `ALLOWED_ORIGINS`              | `*`       | CORS origins                                                                                       |
+| `UDPIPE_URL`                   | LINDAT    | UDPipe 2 endpoint, attachable; the same variable name as atrium-translator                         |
+| `NAMETAG_URL`                  | LINDAT    | NameTag 3 endpoint, attachable                                                                     |
+| `API_JOBS_ROOT`                | see below | where per-job workspaces are created; computed from the repo root, not a literal                   |
+| `API_KEEP_WORKSPACES`          | unset     | keep per-request workspaces for debugging -- survives only as long as the pod                      |
+| `ATRIUM_PARADATA_JOB_ON_RERUN` | `replace` | a re-run of a step on the same inputs in a `paradata_job`: `keep` the earlier run, `fail` with 409 |
 
 Every limit — `MAX_UPLOAD_MB`, `MAX_WORDS`, `MAX_CONCURRENT_JOBS`, `API_JOB_TIMEOUT` and the
 rest — is listed under [Limits](#limits).

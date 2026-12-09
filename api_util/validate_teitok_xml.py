@@ -410,8 +410,8 @@ def _validate_one(
     etree = _etree()
     try:
         doc = etree.parse(str(xml_path))
-    except etree.XMLSyntaxError as exc:
-        errors = [f"not well-formed XML: {exc}"]
+    except etree.XMLSyntaxError:
+        errors = ["not well-formed XML"]
         if "</n>" in xml_path.read_text(encoding="utf-8", errors="replace"):
             errors.append(_NAME_CLOSE_HINT)
         return errors
@@ -448,8 +448,8 @@ def validate_xml_text(
     etree = _etree()
     try:
         doc = etree.fromstring(xml_text.encode("utf-8"))
-    except etree.XMLSyntaxError as exc:
-        errors = [f"not well-formed XML: {exc}"]
+    except etree.XMLSyntaxError:
+        errors = ["not well-formed XML"]
         if "</n>" in xml_text:
             errors.append(_NAME_CLOSE_HINT)
         return errors

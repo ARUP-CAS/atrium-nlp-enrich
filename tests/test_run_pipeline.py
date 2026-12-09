@@ -425,3 +425,42 @@ class _FrozenClock:
         import datetime as _dt
 
         return _dt.datetime(2026, 12, 1, 12, 0, 0, tzinfo=tz)
+
+
+def test_the_merged_record_names_the_runs_own_inputs_and_outputs_and_folds_its_stages(
+    tmp_path, monkeypatch
+):
+    """atrium-project#84 Q23: the pipeline run is one action, so its record names what it read from
+    outside and what it left (`atrium_paradata.pipeline_io`), and in a job crate it takes the place
+    of its stages' runs."""
+    import json
+
+    import atrium_rocrate
+    from atrium_paradata import ParadataLogger
+
+    job = tmp_path / "CTX1.job.json"
+    monkeypatch.setenv("ATRIUM_PARADATA_JOB", str(job))
+    paradata = tmp_path / "paradata"
+    record_in, conllu, record_out = b'{"v": 1}', b"# conllu", b'{"v": 2}'
+    first = ParadataLogger("nlp-enrich", {"script": "api_2_udp"}, paradata_dir=str(paradata))
+    first.add_input("atrium/document-json", record_in)
+    first.add_output("CTX1.conllu", conllu, stored=False)
+    first.finalize()
+    second = ParadataLogger("nlp-enrich", {"script": "api_4_stats"}, paradata_dir=str(paradata))
+    second.add_input("CTX1.conllu", conllu, stored=False)
+    second.add_output("atrium/document-json", record_out, record_fields={"entities": ["surface"]})
+    second.finalize()
+    assert (
+        len(atrium_rocrate.blocks_of(json.loads(job.read_text(encoding="utf-8")))["nlp-enrich"])
+        == 2
+    )
+
+    assert rp._finalize_merge([], paradata, argparse.Namespace(merged_out=None), set())
+    (merged_path,) = paradata.glob("*_nlp-enrich_pipeline-run.json")
+    merged = json.loads(merged_path.read_text(encoding="utf-8"))
+    assert [e["name"] for e in merged["inputs"]] == ["atrium/document-json"]
+    assert [(e["name"], e["record_fields"]) for e in merged["outputs"]] == [
+        ("atrium/document-json", {"entities": ["surface"]})
+    ]
+    (run,) = atrium_rocrate.blocks_of(json.loads(job.read_text(encoding="utf-8")))["nlp-enrich"]
+    assert run["run_uuid"] == merged["run_uuid"] and run["record_type"] == "pipeline-run-merged"
