@@ -1448,3 +1448,13 @@ Documentation only; no code, test or configuration change.
 * **Checked:** `/enrich`'s answer gives the stored bytes back (`record_from_answer.py`). The fast lane gives 1193
   passed, 17 skipped; ruff is clean.
 * **Not pushed;** the pins move after the hub merges.
+
+## 2026-12-14 — v2.1.0-beta prepared (atrium-project#77)
+
+* **Asked (the user, 12-14):** the release check before the pilot handover, and the version bump for the tag.
+* **Merged before it:** the research split, the job crate, ARÚP's answers of 13 December (atrium-project#84), all on
+  `test` with green checks; the hub's `v1` (`a27c78f`) pinned, the shared modules identical to the hub's.
+* **Changed:** `CITATION.cff` (`2.1.0-beta`; `date-released` is the tag day), `para_config.txt`, `service/openapi.json`
+  re-exported (the version only). The CONTRIBUTING `v2.1.0-beta` row: Status empty, as for a released row.
+* **Checks:** `check_version.py --tag v2.1.0-beta --require-tag` passes; the fast suite gives 1192 passed, 17 skipped.
+* **Not pushed;** the tag waits for motyc's agreement on atrium-project#77.
