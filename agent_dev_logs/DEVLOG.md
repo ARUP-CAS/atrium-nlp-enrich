@@ -1432,3 +1432,19 @@ Documentation only; no code, test or configuration change.
     stages in the job crate.
   * The fast lane gives 1182 passed, 17 skipped.
 * **Not pushed;** the pins move after the hub merges.
+
+## 2026-12-14 — atrium-project#84: ARÚP's answers of 13 December
+
+* **Answered (motyc, 12-13, [atrium-project#84](https://github.com/ufal/atrium-project/issues/84#issuecomment-7677181580)):**
+  2 (a), no invented content on a real id; 4 (a), AMČR stores the record as the builder writes it; 5 (a), physical
+  page numbers only; 6 (a), the original's name is whatever the workflow passes in.
+* **Built (not pushed):**
+  * `/enrich`, `/enrich_text` (a member) and `/jobs` take `original_name`; the paradata name the upload and its
+    `alto` part by it (`original` without one; 422 `invalid_original_name`). `service/openapi.json` re-exported,
+    `service/README.md`, the CONTRIBUTING row.
+  * The `two_column` record fixture is numbered `1`/`2` (it was `i`/`ii`), and its tests follow; one test id is
+    the synthetic `CTX000000042`.
+  * The shared modules re-vendored.
+* **Checked:** `/enrich`'s answer gives the stored bytes back (`record_from_answer.py`). The fast lane gives 1193
+  passed, 17 skipped; ruff is clean.
+* **Not pushed;** the pins move after the hub merges.

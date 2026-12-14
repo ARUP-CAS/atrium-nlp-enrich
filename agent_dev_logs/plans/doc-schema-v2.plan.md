@@ -21,6 +21,8 @@
 > This file is the repository's slice only. It replaces the 11-11 slice of the same
 > name; its points that still hold are carried here._
 
+**Status (2026-12-14)**: 🟡 **ARÚP's answers of 13 December (atrium-project#84), built here (not pushed): `original_name` on `/enrich`, `/enrich_text` and `/jobs`; the `two_column` fixture numbered by page. The pins move after the hub merges. See DEVLOG 12-14.**
+
 **Status (2026-11-30)**: 🟡 **Prepared for v2.0.1-beta (not pushed): paradata file names that cannot collide (`<run_id>-<8 hex>_<program>.json`, and the shell stages' state file likewise). See "Status — 11-30".**
 
 **Status (2026-11-29)**: 🟡 **After the release, the command line aligned with the service once more on record 2.0 and

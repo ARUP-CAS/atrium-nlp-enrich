@@ -52,7 +52,9 @@ def test_pages_come_from_the_canvases_and_keep_their_labels():
         (2, 612.0, 792.0, "pt"),
     ]
     assert not any(p.get("facs") for p in pages)  # the record has no page images
-    assert meta["page_labels"] == {1: "i", 2: "ii"} and meta["page_count"] == 2
+    assert (
+        meta["page_labels"] == {} and meta["page_count"] == 2
+    )  # physical numbers: no label to keep
     assert meta["layout_source"] == "record" and meta["measurement_unit"] == "pt"
     assert (meta["orgfile"], meta["record_file"]) == ("two_column.pdf", "two_column.document.json")
     # record schema 2.0 holds no contributors: the lines are the record builder's (its grant)
@@ -120,11 +122,11 @@ def test_a_derived_box_bounds_its_block_and_the_line_gets_no_coordinates(tmp_pat
 
 
 def test_lines_without_a_box_are_placed_without_coordinates(tmp_path):
-    """A hybrid record (atrium-digital-convert#4 W3): OCR re-read page ii, its lines have no
+    """A hybrid record (atrium-digital-convert#4 W3): OCR re-read page 2, its lines have no
     box. They still give strings, so their tokens keep page and line."""
     data = record("two_column")
     for line in data["lines"]:
-        if line["page"] == "ii":
+        if line["page"] == "2":
             del line["bbox"]
             line["bbox_precision"] = "absent"
     strings, pages, *_ = parse_record_layout(_write_record(tmp_path, data))
@@ -163,12 +165,12 @@ def test_rows_carry_the_records_own_line_key():
     assert rows[0] == {
         "text": "Zprava o vyzkumu Horni Mez",
         "page_index": 1,
-        "page": "i",
+        "page": "1",
         "line": 1,
     }
     assert [(r["page_index"], r["page"], r["line"]) for r in rows][10:12] == [
-        (1, "i", 11),
-        (2, "ii", 1),
+        (1, "1", 11),
+        (2, "2", 1),
     ]
 
 
@@ -238,8 +240,8 @@ def test_a_record_gives_a_surface_per_page_and_boxed_lines(two_column, capsys):
         ("facs-2", "612", "792", "two_column-2.png"),
     ]
     assert [(pb.get("n"), pb.get("corresp"), pb.get("bbox")) for pb in root.iter("pb")] == [
-        ("i", "#facs-1", "0 0 612 792"),
-        ("ii", "#facs-2", "0 0 612 792"),
+        ("1", "#facs-1", "0 0 612 792"),
+        ("2", "#facs-2", "0 0 612 792"),
     ]
     lbs = list(root.iter("lb"))
     assert len(lbs) == 17 and all(lb.get("bbox") for lb in lbs)
@@ -382,13 +384,13 @@ def test_the_hook_keys_pages_by_label_and_boxes_entities_in_points(tmp_path):
         alto_path=str(rec),
     )
     out = json.loads(rec.read_text(encoding="utf-8"))
-    # the record's own page rows, labelled "i"/"ii" -- not new rows "1"/"2"
+    # the record's own page rows, its physical numbers (atrium-project#84, 13 December) -- no new rows
     assert [(p["page"], p.get("teitok_surface")) for p in out["pages"]] == [
-        ("i", "facs-1"),
-        ("ii", "facs-2"),
+        ("1", "facs-1"),
+        ("2", "facs-2"),
     ]
     (entity,) = out["entities"]
-    assert (entity["surface"], entity["page"], entity["teitok_ref"]) == ("Horni Mezi", "i", "n-1")
+    assert (entity["surface"], entity["page"], entity["teitok_ref"]) == ("Horni Mezi", "1", "n-1")
     assert entity["bbox"] == pytest.approx([161.024, 64.312, 250.049, 80.312], abs=1e-3)
     assert [(line.get("bbox")) for line in out["lines"]] == [
         line.get("bbox") for line in record("two_column")["lines"]

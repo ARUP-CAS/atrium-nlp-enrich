@@ -84,7 +84,7 @@ class TestBoolFromStr:
 # ════════════════════════════════════════════════════════════════════════════
 class TestSanitizeFilename:
     def test_clean_name_unchanged(self):
-        assert sanitize_filename("CTX199405706") == "CTX199405706"
+        assert sanitize_filename("CTX000000042") == "CTX000000042"
 
     def test_forward_slash_replaced(self):
         result = sanitize_filename("path/to/file")

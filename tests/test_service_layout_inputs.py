@@ -245,7 +245,7 @@ def _boxed_two_column(body):
         ("facs-1", "612", "792"),
         ("facs-2", "612", "792"),
     ]
-    assert [pb.get("n") for pb in root.iter("pb")] == ["i", "ii"]
+    assert [pb.get("n") for pb in root.iter("pb")] == ["1", "2"]
     lbs = list(root.iter("lb"))
     assert len(lbs) == 17 and all(lb.get("bbox") for lb in lbs)
     assert all(t.get("bbox") for t in root.iter("tok") if t.get("type") == "w")
@@ -266,11 +266,11 @@ def test_a_record_alone_is_text_and_layout(client):
     _boxed_two_column(body)
     doc = body["document_json"]
     assert [(p["page"], p.get("teitok_surface")) for p in doc["pages"]] == [
-        ("i", "facs-1"),
-        ("ii", "facs-2"),
+        ("1", "facs-1"),
+        ("2", "facs-2"),
     ]
     (entity,) = doc["entities"]
-    assert (entity["surface"], entity["page"]) == ("Horni Mezi", "i") and len(entity["bbox"]) == 4
+    assert (entity["surface"], entity["page"]) == ("Horni Mezi", "1") and len(entity["bbox"]) == 4
 
 
 def test_an_empty_file_part_is_no_file(client):

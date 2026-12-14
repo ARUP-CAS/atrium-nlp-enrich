@@ -12,7 +12,8 @@ them: no run data, no ``sha256``; lines numbered from 1, each with its docproc `
 (``p1-b2``, from the old ``group_id``), ``text_source: text-layer``, ``bbox_precision`` and
 ``categ``; pages with ``content_status``. Since 2.0 digital-convert writes docproc, not records.
 
-``two_column`` (two pages labelled ``i``/``ii``, running header and footer, two columns),
+``two_column`` (two pages, ``1``/``2``: physical numbers only since atrium-project#84, 13 December;
+they were labelled ``i``/``ii``; running header and footer, two columns),
 ``image_only`` (a text page, then a scanned plate and a blank page with a canvas and no
 lines) and ``minimal_docx`` (``minimal.docx``: pages and lines, no geometry). No real AMČR
 text (atrium-project#16).

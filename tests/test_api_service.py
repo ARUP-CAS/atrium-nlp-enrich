@@ -576,3 +576,47 @@ def test_the_zip_carries_the_calls_create_action(tmp_path, monkeypatch, test_cli
     assert [(e["name"], e["sha512"]) for e in action["result"]] == [
         ("atr/teitok-xml", hashlib.sha512(teitok).hexdigest())
     ]
+
+
+def test_the_original_keeps_the_name_the_workflow_passed(tmp_path, monkeypatch, test_client):
+    """atrium-project#84, 13 December: the original file's distribution name is whatever the workflow
+    passes in (`original_name`), `original` without one; one that cannot be the original's is a 422
+    before the pipeline runs."""
+    import io
+    import zipfile
+
+    monkeypatch.setattr(enr, "_API_JOBS_ROOT", tmp_path)
+    monkeypatch.setattr(enr.subprocess, "run", _fake_pipeline_run(tmp_path))
+    data = create_dummy_csv()
+    response = test_client.post(
+        "/enrich",
+        files={"file": ("CTX000000001.csv", data, "text/csv")},
+        data={"format": "zip", "original_name": "soubor/csv"},
+    )
+    assert response.status_code == 200, response.text
+    action = json.loads(
+        zipfile.ZipFile(io.BytesIO(response.content)).read(
+            "paradata/CTX000000001.create-action.json"
+        )
+    )
+    assert [e["name"] for e in action["object"]] == ["soubor/csv"]
+    for path, kwargs in (
+        (
+            "/enrich",
+            {
+                "files": {"file": ("CTX000000001.csv", data, "text/csv")},
+                "data": {"original_name": "metadata"},
+            },
+        ),
+        ("/enrich_text", {"json": {"lines": ["Hradiště"], "original_name": "a b"}}),
+        (
+            "/jobs",
+            {
+                "files": {"file": ("CTX000000001.csv", data, "text/csv")},
+                "data": {"original_name": "s3://x"},
+            },
+        ),
+    ):
+        refused = test_client.post(path, **kwargs)
+        assert refused.status_code == 422, (path, refused.text)
+        assert refused.json()["reason"] == "invalid_original_name", path
