@@ -17,12 +17,12 @@ origin top-left and y down, in the page's canvas unit (``atrium_document.schema.
   can write per-line fields back to that line. ``record_rows()`` turns the same lines into the
   service's table, so a record sent alone is text and layout from one selection, and no line left
   out of one shifts the character alignment of the other.
-* **pages** -- one per ``pages[]`` row with a canvas: its size and unit (``pt``, 1/72 inch times
-  ``user_unit``, the 2.0 default; ``px`` for a PCSS page whose original was not matched). Boxes
-  stay in the record's one coordinate space (D28), so an entity's box is the record's; a page whose
-  ``user_unit`` is not 1 carries it, so the writer's ``IMAGE_DPI`` scale counts ``1/72 inch x
-  user_unit`` per unit (with a page image, the image's size gives the scale). A page without a
-  canvas (a spreadsheet's or a text file's; an office document's pages have one) gets no ``<surface>``. Pages are numbered by ``page_index``; ``meta["page_labels"]`` keeps a
+* **pages** -- one per ``pages[]`` row with a canvas: its size and unit (``pt``, 1/72 inch with
+  the page's ``user_unit`` already applied, the 2.0 default; ``px`` for a PCSS page whose original
+  was not matched). Boxes stay in the record's one coordinate space (D28), so an entity's box is the
+  record's; a page whose ``user_unit`` is not 1 carries it for information, and the writer's
+  ``IMAGE_DPI`` scale counts points (with a page image, the image's size gives the scale). A page
+  without a canvas (a spreadsheet's or a text file's; an office document's pages have one) gets no ``<surface>``. Pages are numbered by ``page_index``; ``meta["page_labels"]`` keeps a
   label that is not the number (``i``, ``ii``) for ``<pb n>``, and ``meta["page_count"]`` the
   number of pages, so a page without text (a scanned plate) still gets its ``<pb>``.
 * **strings** -- the whitespace words of each line. A line with a ``measured`` box on a page with
@@ -341,7 +341,7 @@ def parse_record_layout(path):
             "unit": canvas[2],
         }
         if canvas[2] == "pt" and _user_unit(page):
-            entry["user_unit"] = _user_unit(page)  # the writer's IMAGE_DPI scale takes it (D28)
+            entry["user_unit"] = _user_unit(page)  # for information: the boxes are points (D28)
         pages.append(entry)
     if pages:
         meta["measurement_unit"] = pages[0]["unit"]

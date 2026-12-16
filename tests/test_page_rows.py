@@ -11,6 +11,7 @@ from api_util.page_rows import (
     read_surface,
     resplit_ne,
     rows_source,
+    token_pages,
     word_pages,
     write_rows,
 )
@@ -97,6 +98,8 @@ def test_a_multi_word_token_is_one_unit(tmp_path):
     ]
     rows = [Row(1, 1, "", "abych"), Row(2, 1, "", "šel")]
     assert word_pages(path, rows) == [[1, 1, 2]]
+    # NameTag tags the token once (its rows are what resplit and the per-page TSVs count).
+    assert token_pages(path, rows) == [[1, 2]]
 
 
 def test_characters_align_when_the_line_ends_disagree(tmp_path, capsys):

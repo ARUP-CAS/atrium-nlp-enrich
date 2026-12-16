@@ -334,8 +334,7 @@ def legacy_sentence_pages(sentences):
     return pages
 
 
-def word_pages(conllu_path, rows=None, doc_id=""):
-    """Per sentence, the page of every syntactic word (what NameTag tags), in order."""
+def _unit_pages(conllu_path, rows, doc_id, per_word):
     sentences = read_surface(conllu_path)
     places, method = place_units(sentences, rows, doc_id)
     out, k = [], 0
@@ -344,10 +343,21 @@ def word_pages(conllu_path, rows=None, doc_id=""):
         pages = []
         for unit in sent["surface"]:
             page = places[k].page if places[k] is not None else legacy[si]
-            pages.extend([page] * unit["n_words"])
+            pages.extend([page] * (unit["n_words"] if per_word else 1))
             k += 1
         out.append(pages)
     return out
+
+
+def word_pages(conllu_path, rows=None, doc_id=""):
+    """Per sentence, the page of every syntactic word, in order."""
+    return _unit_pages(conllu_path, rows, doc_id, per_word=True)
+
+
+def token_pages(conllu_path, rows=None, doc_id=""):
+    """Per sentence, the page of every surface token (what NameTag tags: a multi-word token is
+    one), in order."""
+    return _unit_pages(conllu_path, rows, doc_id, per_word=False)
 
 
 # ── migration: re-split existing NE files by page ─────────────────────────────
@@ -368,7 +378,7 @@ def resplit_ne(conllu_path, ne_doc_dir, rows, doc_id):
             first = fh.readline()
             header = header or first
             lines.extend(ln for ln in fh.read().splitlines() if ln.strip())
-    pages = [p for sent in word_pages(conllu_path, rows, doc_id) for p in sent]
+    pages = [p for sent in token_pages(conllu_path, rows, doc_id) for p in sent]
     if len(pages) != len(lines):
         return None
     by_page = {}

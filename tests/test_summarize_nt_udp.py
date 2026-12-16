@@ -122,17 +122,17 @@ _CONLLU_3 = (
     "5\tPraze\tPraha\tPROPN\t_\t_\t2\tobl\t_\t_\n"
     "5.1\tx\tx\tX\t_\t_\t_\t_\t_\t_\n\n"
 )
-_TAGS = ["B-PERSON", "O", "O", "O", "B-GPE"]
+_TAGS = ["B-PERSON", "O", "O", "B-GPE"]  # one per surface token: Jan, žil, v, vePraze
 
 
 def _tsv(tags):
     return [{"token": f"t{i}", "tag": t} for i, t in enumerate(tags)]
 
 
-def test_ner_tags_are_merged_only_onto_as_many_words(tmp_path):
-    """The tags are merged by position, so NameTag must have tagged exactly the CoNLL-U's words
-    (not the range line, not the empty node). Until 2026-12 extra tags were dropped and trailing
-    words left untagged; the document now fails and nothing is written."""
+def test_ner_tags_are_merged_by_surface_token(tmp_path):
+    """NameTag tags surface tokens, a multi-word token once (LINDAT, 2026-12-16), so the tags are
+    merged by token: the range's words share its tag, the later ones as a continuation, and the
+    empty node gets none. Another count fails the document and nothing is written (D13)."""
     conllu = tmp_path / "d.conllu"
     conllu.write_text(_CONLLU_3, encoding="utf-8")
     out = tmp_path / "merged.conllu"
@@ -141,8 +141,32 @@ def test_ner_tags_are_merged_only_onto_as_many_words(tmp_path):
         assert not out.exists()
     assert summarize_nt_udp.merge_and_write(conllu, _tsv(_TAGS), out) is True
     merged = out.read_text(encoding="utf-8")
-    assert "\tNER=B-PERSON\n" in merged and merged.rstrip().endswith("x\tX\t_\t_\t_\t_\t_\t_")
-    assert "5\tPraze\tPraha\tPROPN\t_\t_\t2\tobl\t_\tNER=B-GPE\n" in merged
+    assert "1\tJan\tJan\tPROPN\t_\t_\t2\tnsubj\t_\tNER=B-PERSON\n" in merged
+    assert "4-5\tvePraze\t_\t_\t_\t_\t_\t_\t_\t_\n" in merged
+    assert "4\tve\tv\tADP\t_\t_\t5\tcase\t_\tNER=B-GPE\n" in merged
+    assert "5\tPraze\tPraha\tPROPN\t_\t_\t2\tobl\t_\tNER=I-GPE\n" in merged
+    assert merged.rstrip().endswith("x\tX\t_\t_\t_\t_\t_\t_")
+
+
+def test_czech_aby_by_no_longer_fails_the_document(tmp_path):
+    """The chain run of 2026-12-16: every real report has a conditional ``aby`` (``aby`` + ``by``),
+    and the merge counted words, so it failed (13 048 words, 13 043 tags)."""
+    conllu = tmp_path / "d.conllu"
+    conllu.write_text(
+        "# sent_id = 1\n"
+        "1\tPřišel\tpřijít\tVERB\t_\t_\t0\troot\t_\t_\n"
+        "2-3\taby\t_\t_\t_\t_\t_\t_\t_\t_\n"
+        "2\taby\taby\tSCONJ\t_\t_\t4\tmark\t_\t_\n"
+        "3\tby\tbýt\tAUX\t_\t_\t4\taux\t_\t_\n"
+        "4\tviděl\tvidět\tVERB\t_\t_\t1\tadvcl\t_\t_\n"
+        "5\tBrno\tBrno\tPROPN\t_\t_\t4\tobj\t_\tSpaceAfter=No\n\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "merged.conllu"
+    assert summarize_nt_udp.merge_and_write(conllu, _tsv(["O", "O", "O", "B-GPE"]), out) is True
+    merged = out.read_text(encoding="utf-8")
+    assert "3\tby\tbýt\tAUX\t_\t_\t4\taux\t_\tNER=O\n" in merged
+    assert "5\tBrno\tBrno\tPROPN\t_\t_\t4\tobj\t_\tSpaceAfter=No|NER=B-GPE\n" in merged
 
 
 def test_a_document_whose_tag_count_differs_fails(tmp_path):

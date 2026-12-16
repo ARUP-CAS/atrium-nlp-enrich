@@ -271,8 +271,7 @@ def get_sorted_tsv_content(doc_tsv_dir):
 
 
 def _is_word_line(line):
-    """A CoNLL-U syntactic word: not a comment, a multi-word token range or an empty node. These
-    are what NameTag tags, one TSV row each."""
+    """A CoNLL-U syntactic word: not a comment, a multi-word token range or an empty node."""
     stripped = line.strip()
     if not stripped or stripped.startswith("#"):
         return False
@@ -280,34 +279,87 @@ def _is_word_line(line):
     return len(cols) >= 2 and "-" not in cols[0] and "." not in cols[0]
 
 
+def _range_end(line):
+    """The last word number of a multi-word token range line (``4-5``), else None."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        return None
+    first = stripped.split("\t", 1)[0]
+    if "-" not in first:
+        return None
+    try:
+        return int(first.partition("-")[2])
+    except ValueError:
+        return None
+
+
+def _member_tag(tag):
+    """The tag of a multi-word token's later words: the token's entity continues (``I-``)."""
+    parts = [f"I-{t[2:]}" if t.startswith("B-") else t for t in (tag or "O").split("|")]
+    return "|".join(parts)
+
+
+def _word_tokens(lines):
+    """Per syntactic word line index, ``(token index, first word of its token)``, and the number
+    of surface tokens. NameTag tags surface tokens: a multi-word token (``aby`` + ``by`` under the
+    range ``aby``) is one row of its answer (LINDAT, 2026-12-16); a word outside any range is a
+    token of its own."""
+    out, token, open_end, first = {}, -1, None, False
+    for i, line in enumerate(lines):
+        end = _range_end(line)
+        if end is not None:
+            token, open_end, first = token + 1, end, True
+            continue
+        if not _is_word_line(line):
+            if not line.strip():
+                open_end = None
+            continue
+        try:
+            word_no = int(line.split("\t", 1)[0])
+        except ValueError:
+            word_no = None
+        if open_end is not None and word_no is not None and word_no <= open_end:
+            out[i] = (token, first)
+            first = False
+            if word_no == open_end:
+                open_end = None
+            continue
+        open_end = None
+        token += 1
+        out[i] = (token, True)
+    return out, token + 1
+
+
 def merge_and_write(conllu_path, tsv_data, output_path):
-    """Write the CoNLL-U with each word's NameTag tag in MISC (``NER=``). The tags are merged by
-    position, so NameTag must have tagged exactly the CoNLL-U's words: on a different count the
-    document fails and nothing is written (D13, atrium-project#84). Until 2026-12 extra tags were
-    dropped and trailing words left untagged."""
+    """Write the CoNLL-U with each word's NameTag tag in MISC (``NER=``). NameTag tags surface
+    tokens, so the tags are merged by token: a multi-word token's words share its tag
+    (``_word_tokens``). On a different token count the document fails and nothing is
+    written (D13, atrium-project#84). Until 2026-12 the tags were counted against syntactic
+    words, so every Czech ``aby``/``kdyby`` shifted the tags after it."""
     try:
         with open(conllu_path, "r", encoding="utf-8") as f_conllu:
             lines = f_conllu.readlines()
     except (OSError, UnicodeDecodeError) as e:
         print(f"Error merging {conllu_path}: {e}", file=sys.stderr)
         return False
-    words = sum(1 for line in lines if _is_word_line(line))
-    if words != len(tsv_data):
+    words, tokens = _word_tokens(lines)
+    if tokens != len(tsv_data):
         print(
             f"Error merging {conllu_path}: NameTag tagged {len(tsv_data)} token(s), the CoNLL-U "
-            f"has {words} word(s); the tags cannot be merged by position",
+            f"has {tokens} token(s); the tags cannot be merged by position",
             file=sys.stderr,
         )
         return False
-    tsv_index = 0
     try:
         with open(output_path, "w", encoding="utf-8") as f_out:
-            for line in lines:
-                if not _is_word_line(line):
+            for i, line in enumerate(lines):
+                if i not in words:
                     f_out.write(line)
                     continue
+                token, first = words[i]
+                tag = tsv_data[token]["tag"]
                 cols = line.strip().split("\t")
-                new_attr = f"NER={tsv_data[tsv_index]['tag']}"
+                new_attr = f"NER={tag if first else _member_tag(tag)}"
                 if len(cols) > 9:
                     if cols[9] == "_":
                         cols[9] = new_attr
@@ -318,7 +370,6 @@ def merge_and_write(conllu_path, tsv_data, output_path):
                         cols.append("_")
                     cols.append(new_attr)
                 f_out.write("\t".join(cols) + "\n")
-                tsv_index += 1
         return True
     except Exception as e:
         print(f"Error merging {conllu_path}: {e}", file=sys.stderr)

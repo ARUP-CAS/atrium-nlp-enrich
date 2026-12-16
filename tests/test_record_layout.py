@@ -283,9 +283,10 @@ def test_image_dpi_turns_points_into_pixels(two_column, capsys):
     assert "page canvases are in pt" not in capsys.readouterr().err
 
 
-def test_a_user_unit_counts_in_the_image_dpi_scale(tmp_path, capsys):
-    """D28: a `pt` page's boxes are in 1/72 inch x `user_unit`. With UserUnit 2 the same numbers
-    are twice the size on paper, so at IMAGE_DPI 144 the surface and every box double again."""
+def test_a_user_unit_does_not_scale_the_points_again(tmp_path, capsys):
+    """D28 with the docproc 1.1 draft (ARUP-CAS/aiscr-docs-pipeline#22): a `pt` page's boxes are points,
+    its UserUnit already applied; `user_unit` is carried for information, so at IMAGE_DPI 144 the
+    surface and the boxes are those of the same page without it."""
     data = record("two_column")
     for page in data["pages"]:
         page["canvas"]["user_unit"] = 2.0
@@ -297,10 +298,8 @@ def test_a_user_unit_counts_in_the_image_dpi_scale(tmp_path, capsys):
     out = tmp_path / "two_column.teitok.xml"
     assert write_teitok_merged(str(conllu), str(out), str(path), doc_id="two_column", dpi=144)
     root = ET.parse(out).getroot()
-    assert {(s.get("lrx"), s.get("lry")) for s in root.iter("surface")} == {("2448", "3168")}
-    plain = [144, 40, 378, 58]  # the same line at IMAGE_DPI 144 without a UserUnit (rounded)
-    doubled = [int(v) for v in next(root.iter("lb")).get("bbox").split()]
-    assert all(abs(d - 2 * v) <= 1 for d, v in zip(doubled, plain, strict=True)), doubled
+    assert {(s.get("lrx"), s.get("lry")) for s in root.iter("surface")} == {("1224", "1584")}
+    assert next(root.iter("lb")).get("bbox") == "144 40 378 58"  # as without a UserUnit
 
 
 def test_a_page_without_a_user_unit_carries_none():

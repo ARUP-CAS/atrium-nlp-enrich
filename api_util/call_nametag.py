@@ -121,6 +121,12 @@ def build_word_page_map(conllu_path: str, rows=None) -> list[list[int]]:
     return page_rows.word_pages(conllu_path, rows, doc_id=os.path.basename(conllu_path))
 
 
+def build_token_page_map(conllu_path: str, rows=None) -> list[list[int]]:
+    """Per sentence, the page of every surface token: what NameTag tags, one row per token (a
+    multi-word token such as ``aby`` + ``by`` is one row)."""
+    return page_rows.token_pages(conllu_path, rows, doc_id=os.path.basename(conllu_path))
+
+
 def build_sent_page_map(conllu_path: str, rows=None) -> list[int]:
     """Return a list mapping sentence index (0-based) → page number (1-based): the page of the
     sentence's first word. ``[1]`` when the file has no sentences."""
@@ -162,8 +168,8 @@ def _get_ne_suffix(tag: str) -> str:
 def write_tsv_files(response_json: dict, pages: list, out_dir: str, doc_id: str) -> int:
     """Parse NameTag JSON result and write one TSV file per page (``<doc_id>-<page>.tsv``).
 
-    ``pages`` is per sentence either a page number or a list with the page of every word
-    (``build_word_page_map``); a sentence that crosses a page is split between two files.
+    ``pages`` is per sentence either a page number or a list with the page of every token
+    (``build_token_page_map``); a sentence that crosses a page is split between two files.
     If NameTag returns a different number of tokens for a sentence, all of them go to its
     first word's page. Pages only increase, so concatenating the files in page order gives
     the tokens in document order (``summarize_nt_udp.get_sorted_tsv_content``)."""
@@ -185,11 +191,11 @@ def write_tsv_files(response_json: dict, pages: list, out_dir: str, doc_id: str)
                 continue
             tokens.append((cols[0], cols[1]))
         if isinstance(entry, list) and len(entry) == len(tokens):
-            word_pages = entry
+            token_pages_ = entry
         else:
             first = entry[0] if isinstance(entry, list) and entry else entry
-            word_pages = [first if isinstance(first, int) else last_page] * len(tokens)
-        for (word, tag), page_num in zip(tokens, word_pages, strict=True):
+            token_pages_ = [first if isinstance(first, int) else last_page] * len(tokens)
+        for (word, tag), page_num in zip(tokens, token_pages_, strict=True):
             tokens_by_page[page_num].append((word, tag))
 
     os.makedirs(out_dir, exist_ok=True)
@@ -244,12 +250,12 @@ def main() -> None:
             "(re-run stage 1 to get real pages)",
             file=sys.stderr,
         )
-    word_pages = build_word_page_map(args.input, rows)
+    token_pages = build_token_page_map(args.input, rows)
 
     with open(args.input, "r", encoding="utf-8") as fh:
         conllu_text = fh.read()
 
-    print(f"  [NameTag] Sending {doc_id} ({len(word_pages)} sentences)...")
+    print(f"  [NameTag] Sending {doc_id} ({len(token_pages)} sentences)...")
 
     session = get_robust_session(args.retries)
     try:
@@ -263,7 +269,7 @@ def main() -> None:
         print(f"[Error] NameTag failed permanently for {doc_id}.", file=sys.stderr)
         sys.exit(lindat_errors.classify(exc))
 
-    n_pages = write_tsv_files(response_json, word_pages, args.output_dir, doc_id)
+    n_pages = write_tsv_files(response_json, token_pages, args.output_dir, doc_id)
     print(f"  [NameTag] Written {n_pages} page TSV file(s) → {args.output_dir}")
 
 
